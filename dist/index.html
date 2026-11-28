@@ -10,12 +10,12 @@
 <div id="route-surface" aria-label="学习和训练节点"></div></nav></div>
 </section>
 <section id="learning" hidden aria-label="和弦学习">
-<header class="learning-header"><button id="learning-back" class="learning-back">‹ 返回</button><button id="learning-settings" class="learning-back">30分钟专注训练</button><button id="overlay-action" class="learning-back" hidden>闯关</button><span id="preview-node"></span><button id="learning-midi" aria-label="MIDI 未连接"><span class="mini-piano" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button></header>
+<header class="learning-header"><button id="scope-action" class="learning-back" hidden>范围说明</button><button id="learning-settings" class="learning-back">30分钟专注训练</button><button id="overlay-action" class="learning-back" hidden>闯关</button><button id="learning-back" class="learning-back">退出</button><button id="learning-system" class="secondary" aria-label="系统设置，MIDI 未连接" title="系统设置">⚙</button></header>
 <h2 id="learning-title"></h2>
 <div id="quality-picker" role="group" aria-label="选择和弦类别" hidden><div id="quality-track"></div></div>
 <div id="learning-chords" role="group" aria-label="和弦根音"></div>
 </section>
-<button id="free-action" class="secondary" aria-label="自由训练" title="自由训练">♫</button>
+<button id="free-action" class="secondary" aria-label="报表与自由训练" title="报表与自由训练"><span class="report-icon" aria-hidden="true"></span></button>
 <button id="settings-toggle" class="secondary" aria-label="系统设置，MIDI 未连接" title="系统设置">⚙</button>
 <div id="practice-count-in" hidden aria-live="off" aria-label="预备拍"></div>
 <div id="performance-frost" aria-hidden="true"></div><div id="pause-screen" hidden role="dialog" aria-modal="true" aria-label="已暂停"><button id="pause-resume" class="primary">继续</button><button id="pause-exit" class="secondary">退出</button></div><div id="strike"></div><div id="keyboard" aria-label="无音名标记的钢琴参照键盘"></div><div id="keyboard-frost" aria-hidden="true" hidden></div>
@@ -27,6 +27,7 @@
 <div class="switch-row"><span>节拍器</span><button id="metronome" class="secondary" type="button" aria-label="节拍器" aria-pressed="true">开</button></div>
 
 </div><div class="dialog-actions"><button id="settings-close" class="secondary">关闭</button><button id="practice-start" class="primary">开始训练</button></div></dialog>
+<dialog id="scope-dialog" aria-labelledby="scope-title"><h2 id="scope-title"></h2><div class="table-scroll"><table><thead><tr><th id="scope-name">和弦</th><th id="scope-position">转位</th></tr></thead><tbody id="scope-rows"></tbody></table></div><div class="dialog-actions"><button id="scope-close" class="primary">关闭</button></div></dialog>
 <dialog id="system-dialog"><h2>系统设置</h2><div class="system-options"><button id="system-midi" class="secondary">MIDI 连接与刷新</button><button id="tips-toggle" class="secondary">编辑练琴提示语</button><button id="reset-records" class="secondary">清空练习记录</button></div><div class="dialog-actions"><button id="system-close" class="primary">关闭</button></div></dialog>
 <dialog id="reset-dialog"><h2>清空练习记录？</h2><p>将清空本机全部闯关星级和逐题练习记录，无法恢复。自定义提示语会保留。</p><div class="dialog-actions"><button id="reset-cancel" class="primary" autofocus>取消</button><button id="reset-confirm" class="secondary">确认清空</button></div></dialog>
 <dialog id="midi-dialog"><h2>MIDI</h2><p id="midi-status" role="status"></p><div class="dialog-actions"><button id="midi-connect" class="secondary">刷新 MIDI 设备</button><button id="midi-close" class="primary">关闭</button></div></dialog>

@@ -212,7 +212,7 @@ function receiveMidi(id,event){
 }
 function judgeMidi(note,deviceId){
  if(learningActive){
-  if($('settings-dialog').open||$('midi-dialog').open)return;
+  if(learningDialogOpen())return;
   const held=[...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys]));
   if(recognizer instanceof LevelRecognizer){
    const match=recognizer.attack(note,held,learningState.pc,learningState.q);
@@ -256,9 +256,9 @@ function syncMidiInputs(){
  }
  if(started&&!finished&&running&&!midiInputs.size)pause();
  $('midi-status').textContent=midiInputs.size?`已连接：${[...midiInputs.values()].map(input=>input.name||'MIDI 输入设备').join('、')}`:'已启用 · 未发现 MIDI 输入，请连接键盘';
- for(const id of ['settings-toggle','learning-midi']){
+ for(const id of ['settings-toggle','learning-system']){
   $(id).dataset.connected=String(midiInputs.size>0);
-  $(id).setAttribute('aria-label',(id==='settings-toggle'?'系统设置，':'')+(midiInputs.size?'MIDI 已连接':'MIDI 未连接'));
+  $(id).setAttribute('aria-label','系统设置，'+(midiInputs.size?'MIDI 已连接':'MIDI 未连接'));
  }
  paintMidi();
 }
@@ -646,7 +646,7 @@ function paintScene(){
 function render(now){
  if(recognizer?.pending&&now>=recognizer.pending.after){
   const {match}=recognizer.pending;recognizer.pending=null;
-  if(!$('settings-dialog').open&&!$('midi-dialog').open)showLearningMatch(match);
+  if(!learningDialogOpen())showLearningMatch(match);
  }
  advance(now);
  scheduleMetronome();
@@ -701,7 +701,10 @@ function openLearning(q,pc,inv,spelling){
   [...new Set(previewItems.filter(item=>item.kind==='chord').map(item=>item.q))];
  learningState={q,pc,inv,spelling,kinds,previewItems,browseRoute,expanded:false};
  recognizer=q===undefined?null:stage.route==='train'&&kinds.length>1?new LevelRecognizer(kinds):new ChordRecognizer(q);
- $('preview-node').textContent=stage.route==='train'?stage.name.replace(/\n/g,' '):'';
+ const showScope=stage.route==='train'&&!inPracticeSession();
+ $('learning').dataset.scope=String(showScope);
+ $('scope-action').hidden=!showScope;
+ if(showScope)$('scope-action').textContent=stage.items?stage.name+'手型说明':stage.name.split('\n')[0]+'说明';
  $('overlay-action').hidden=stage.route!=='train'||inPracticeSession();
  learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
  $('instrument').dataset.learning='true';$('overlay').hidden=true;$('learning').hidden=false;$('settings-toggle').hidden=true;
@@ -709,7 +712,7 @@ function openLearning(q,pc,inv,spelling){
  $('learning-title').textContent=q===undefined?'单音识别':qualities[q].name+'和弦';
  $('learning-title').hidden=kinds.length>1;
  $('quality-picker').hidden=kinds.length<2;
- qualityDrag=null;skipQualityClick=false;
+ qualityDrag=null;skipQualityClick=false;revealedOnPress=false;
  if(kinds.length>1)paintQualityPicker();
  const buttons=[];
  const whiteColumns=[1,3,5,7,9,11,13],blackColumns={1:2,3:4,6:8,8:10,10:12};
@@ -739,7 +742,9 @@ function paintLearning(){
  for(const button of $('learning-chords').children){
   const root=Number(button.dataset.pc);
   button.textContent=names[root][Number(button.dataset.spelling)]+(qualities[q]?.suffix??'');
-  button.hidden=!learningState.previewItems.some(item=>item.q===q&&item.name===names[root][Number(button.dataset.spelling)]);
+  const available=learningState.previewItems.some(item=>item.q===q&&item.name===names[root][Number(button.dataset.spelling)]);
+  button.hidden=q===undefined&&!available;
+  button.disabled=!available;
   button.dataset.long=String(button.textContent.length>7);
   button.setAttribute('aria-pressed',String(root===pc));
  }
@@ -755,10 +760,41 @@ $('learning').addEventListener('click',e=>{
  if(learningActive&&inPracticeSession()&&!e.target.closest('button,select')&&!$('settings-dialog').open)play();
 });
 $('learning-back').addEventListener('click',()=>inPracticeSession()?complete():showHome());
-$('learning-midi').addEventListener('click',openMidi);
+function openSystem(event){
+ event.stopPropagation();recognizer?.reset();$('system-dialog').showModal();
+}
+$('learning-system').addEventListener('click',openSystem);
+$('scope-action').addEventListener('click',()=>{
+ const stage=selection,groups=new Map();
+ for(const item of trainingItems(stage)){
+  const key=item.pc+':'+item.q;
+  if(!groups.has(key))groups.set(key,{labels:new Set(),positions:new Set()});
+  const group=groups.get(key);
+  group.labels.add(item.label);
+  if(item.kind==='chord')group.positions.add(item.inv);
+ }
+ const note=stage.kind==='note';
+ $('scope-title').textContent=stage.name.replace(/\n/g,' ')+(stage.items?'手型说明':'范围说明');
+ $('scope-name').textContent=note?'音名':'和弦';
+ $('scope-position').hidden=note;
+ const rows=[];
+ for(const {labels,positions} of groups.values()){
+  const row=document.createElement('tr'),name=document.createElement('td');
+  name.textContent=[...labels].join(' / ');row.append(name);
+  if(!note){
+   const cell=document.createElement('td');
+   cell.textContent=[...positions].sort((a,b)=>a-b).map(i=>inversionNames[i]).join('、');
+   row.append(cell);
+  }
+  rows.push(row);
+ }
+ $('scope-rows').replaceChildren(...rows);
+ recognizer?.reset();$('scope-dialog').showModal();
+});
+$('scope-close').addEventListener('click',()=>$('scope-dialog').close());
 $('learning-settings').addEventListener('click',openSettings);
 const picker=$('quality-picker'),track=$('quality-track');
-let qualityDrag=null,skipQualityClick=false;
+let qualityDrag=null,skipQualityClick=false,revealedOnPress=false;
 function qualityAt(offset){
  const {q,kinds}=learningState;
  return kinds[(kinds.indexOf(q)+offset+kinds.length*2)%kinds.length];
@@ -770,9 +806,8 @@ function paintQualityPicker(){
  for(const button of track.children){
   const offset=Number(button.dataset.offset);
   button.textContent=qualities[qualityAt(offset)].name+'和弦';
-  button.disabled=offset!==0&&!expanded;
-  button.tabIndex=offset===0?0:-1;
   if(offset===0)button.setAttribute('aria-expanded',String(expanded));
+  button.tabIndex=offset===0?0:-1;
  }
 }
 function changeLearningQuality(q,direction,dragOffset=0){
@@ -801,21 +836,24 @@ function selectNeighbor(offset,dragOffset=0){
 for(const offset of [-2,-1,0,1,2]){
  const button=document.createElement('button');button.type='button';button.dataset.offset=String(offset);
  button.addEventListener('click',event=>{
-  if(skipQualityClick&&event.detail)return;
-  if(offset===0){learningState.expanded=!learningState.expanded;paintQualityPicker();}
-  else if(learningState.expanded)selectNeighbor(offset);
+  if(event.detail&&(skipQualityClick||revealedOnPress))return;
+  if(offset===0||!learningState.expanded){learningState.expanded=!learningState.expanded;paintQualityPicker();}
+  else selectNeighbor(offset);
  });
  track.append(button);
 }
 picker.addEventListener('click',event=>event.stopPropagation());
 picker.addEventListener('keydown',event=>{
- if(learningState.expanded&&['ArrowLeft','ArrowRight'].includes(event.key)){
+ if(['ArrowLeft','ArrowRight'].includes(event.key)){
+  learningState.expanded=true;
   event.preventDefault();selectNeighbor(event.key==='ArrowLeft'?-1:1);
  }
 });
 picker.addEventListener('pointerdown',event=>{
  skipQualityClick=false;
- if(!learningState.expanded||!event.isPrimary||event.button!==0)return;
+ if(!event.isPrimary||event.button!==0)return;
+ revealedOnPress=!learningState.expanded;
+ if(revealedOnPress){learningState.expanded=true;paintQualityPicker();}
  qualityDrag={id:event.pointerId,x:event.clientX};
 });
 picker.addEventListener('pointermove',event=>{
@@ -848,7 +886,7 @@ $('pause-exit').addEventListener('click',e=>{e.stopPropagation();complete();});
 $('learn-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('practice-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('overlay-action').addEventListener('click',e=>{e.stopPropagation();startMode('challenge');});
-$('settings-toggle').addEventListener('click',e=>{e.stopPropagation();$('system-dialog').showModal();});
+$('settings-toggle').addEventListener('click',openSystem);
 $('settings-dialog').addEventListener('click',e=>e.stopPropagation());
 $('settings-close').addEventListener('click',e=>{e.stopPropagation();$('settings-dialog').close();});
 $('result-dialog').addEventListener('click',e=>e.stopPropagation());
@@ -856,7 +894,7 @@ $('result-home').addEventListener('click',e=>{e.stopPropagation();$('result-dial
 $('result-retry').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();if(mode==='practice')startLearning(sessionStage);else startMode('challenge');});
 $('overlay').addEventListener('click',e=>e.stopPropagation());
 document.addEventListener('click',()=>{
- if($('midi-warning').open||$('midi-dialog').open||$('settings-dialog').open||$('result-dialog').open)return;
+ if($('midi-warning').open||learningDialogOpen()||$('result-dialog').open)return;
  if(running)pause();
 });
 function backgroundSession(){pause();clearMidi();releaseAudio();}
@@ -865,7 +903,7 @@ globalThis.addEventListener?.('pagehide',backgroundSession);
 const portrait=matchMedia('(orientation: portrait) and (max-width: 1100px) and (any-pointer: coarse)');portrait.addEventListener('change',e=>{if(e.matches)pause();});
 document.addEventListener('keydown',e=>{
  if(!started||finished||e.repeat)return;
- if($('midi-warning').open||$('midi-dialog').open||$('settings-dialog').open||$('result-dialog').open)return;
+ if($('midi-warning').open||learningDialogOpen()||$('result-dialog').open)return;
  if(e.code==='Space'&&!['INPUT','SELECT','BUTTON'].includes(document.activeElement?.tagName)){e.preventDefault();play();}
 });
 function itemLabel(item){
@@ -874,6 +912,7 @@ function itemLabel(item){
 function option(value,text){
  const el=document.createElement('option');el.value=String(value);el.textContent=text;return el;
 }
+function learningDialogOpen(){return $('settings-dialog').open||$('midi-dialog').open||$('scope-dialog').open||$('system-dialog').open;}
 function openMidi(){if(!$('midi-dialog').open)$('midi-dialog').showModal();}
 function filteredItems(){
  const query=$('free-filter').value.trim().replace(/^([A-Ga-g])b/, '$1♭').replaceAll('#','♯').toLowerCase();

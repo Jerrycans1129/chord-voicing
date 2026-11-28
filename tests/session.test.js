@@ -1041,8 +1041,9 @@ test('mixed learning upgrades a triad to its full seventh and supports manual br
  run('now+=80;render(now)');
  assert.equal(run('learningState.q'),6);
  const picker=nodes.get('quality-picker'),buttons=nodes.get('quality-track').children;
- assert.equal(buttons[1].disabled,true);
- buttons[2].handlers.click({detail:0});assert.equal(buttons[1].disabled,false);
+ assert.equal(picker.dataset.expanded,'false');
+ picker.handlers.pointerdown({isPrimary:true,button:0,pointerId:1,clientX:200});
+ assert.equal(picker.dataset.expanded,'true');
  picker.handlers.keydown({key:'ArrowRight',preventDefault(){}});
  assert.equal(run('learningState.q'),0);assert.equal(buttons[2].textContent,'大三和弦');
 });
@@ -1069,10 +1070,30 @@ test('shape preview accepts every inversion only for listed names and fixes both
   };
   play([62,66,69]);assert.equal(run('learningState.pc'),2);assert.equal(run('learningState.inv'),0);
   const roots=nodes.get('learning-chords').children.filter(b=>!b.hidden).map(b=>b.textContent);
-  assert.deepEqual(roots,['D','E','A']);
+  assert.equal(roots.length,17);
+  assert.deepEqual(nodes.get('learning-chords').children.filter(b=>!b.disabled).map(b=>b.textContent),['D','E','A']);
   play([62,65,69]);play([60,64,67]);assert.equal(run('learningState.pc'),2);assert.equal(run('learningState.q'),0);
   assert.equal(nodes.get('overlay-action').hidden,false);
   run(`startMode('${mode}')`);
   assert.equal(run('scheduler.items.length'),12);assert.ok(run('scheduler.items.every(i=>i.inv!==0)'));
+ }
+});
+
+test('training scope lists every playable spelling with its actual inversions',()=>{
+ const {run,nodes}=session();
+ for(const stage of theory.stages.filter(s=>s.route==='train')){
+  run(`selectNode('${stage.id}');startLearning()`);
+  nodes.get('scope-action').handlers.click();
+  const notes=stage.kind==='note',actual=[];
+  for(const row of nodes.get('scope-rows').children){
+   const [label,positions]=row.children;
+   for(const name of label.textContent.split(' / ')){
+    if(notes)actual.push(name);
+    else for(const position of positions.textContent.split('、'))actual.push(name+position);
+   }
+  }
+  const expected=theory.trainingItems(stage).map(i=>notes?i.label:i.label+['原位','第一转位','第二转位','第三转位'][i.inv]);
+  assert.deepEqual(actual.sort(),expected.sort(),stage.name);
+  nodes.get('scope-close').handlers.click();
  }
 });
