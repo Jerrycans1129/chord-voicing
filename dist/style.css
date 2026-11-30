@@ -174,3 +174,28 @@ dialog.full-page[open]{display:flex;flex-direction:column;inset:0;width:100%;hei
 .item-choice{background:#203127;color:#e5efdf;border:1px solid #526458;border-radius:8px;padding:3px 9px;min-width:62px;overflow:hidden}.item-choice[aria-pressed=true]{border-color:#c9ed9d;box-shadow:inset 0 0 0 1px #c9ed9d}.item-choice small{display:block}.item-label{display:inline-grid;place-items:center;position:relative;container-type:inline-size;width:88px;height:36px;vertical-align:middle;overflow:hidden}.item-label .card{position:relative;translate:none;padding:0 4px}.item-label .chord{font-size:18px}
 #result-dialog.full-page{width:100%;max-height:none}.result-details{display:flex;flex-wrap:wrap;gap:24px}.result-details div{gap:10px}.result-body h3{font-weight:500}.result-body table{width:min(100%,600px);margin:auto}#result-tip{color:#c9ed9d}.result-body{text-align:center}.result-details{justify-content:center}
 @media(max-height:500px){.full-page .free-tools button{min-height:32px}}
+
+/* Practice keeps the keyboard, labels and results in the same instrument. */
+.instrument[data-practice-scene="true"] #keyboard{height:var(--performance-h);z-index:3;pointer-events:auto;transition:transform 250ms linear}
+.instrument[data-practice-scene="true"][data-keys-up="true"] #keyboard{transform:translateY(0)}
+.instrument[data-practice-scene="true"] #practice-count-in{bottom:var(--performance-h);padding-inline:12px;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+#practice-tools{position:absolute;top:8px;right:62px;display:flex;gap:8px;z-index:6}
+#practice-tools button,.summary-actions button{min-height:36px;padding:8px 16px}
+#practice-summary{position:absolute;inset:0 0 var(--performance-h);z-index:4;background:#172321;display:flex;flex-direction:column;gap:8px;padding:8px 16px}
+#summary-tip{flex:none;margin:0;text-align:center;font:16px/1.25 sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;line-break:anywhere}
+#summary-tip:empty{display:none}
+#summary-items{min-height:0;flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--item-width,140px)),1fr));grid-auto-rows:max-content;align-content:start;gap:8px;overflow:auto;scrollbar-gutter:stable}
+.summary-item{min-width:0;display:grid;justify-items:center;align-content:center;padding:4px 0;line-height:1.2;font-variant-numeric:tabular-nums}
+.summary-label{display:grid;place-items:center;position:relative;isolation:isolate}
+.summary-label .card{position:relative;translate:none}
+.summary-item>span{white-space:nowrap}
+.instrument[data-practice-scene="true"]{container-type:inline-size}
+.summary-item[data-hit="true"] .summary-label{background:#ffd573;border-radius:4px}
+.instrument[data-running="false"] .summary-item[data-hit="true"] .card .chord{color:#302610;text-shadow:none}
+.summary-actions{display:flex;justify-content:center;gap:12px}
+#tips-limit{font-size:14px;color:var(--muted)}
+@media(max-height:300px){
+ .instrument[data-practice-scene="true"]{--performance-h:clamp(52px,23vh,68px)}
+ #practice-summary{padding-block:4px;gap:4px}
+ .summary-actions button{min-height:30px;padding-block:4px}
+}

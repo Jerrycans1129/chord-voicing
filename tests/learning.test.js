@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ChordRecognizer} from '../dist/learning.js';
-import {qualities} from '../dist/theory.js';
+import {ChordRecognizer,PracticeRecognizer} from '../dist/learning.js';
+import {qualities,trainingItems,stages} from '../dist/theory.js';
 test('all roots and inversions recognize open voicings',()=>{
  for(let q=0;q<qualities.length;q++)for(let pc=0;pc<12;pc++)for(let inv=0;inv<qualities[q].intervals.length;inv++){
   const r=new ChordRecognizer(q),tones=qualities[q].intervals;
@@ -32,4 +32,18 @@ test('first completion is final and next attack starts a fresh attempt',()=>{
 test('ambiguous symmetric chords prefer the selected root',()=>{
  const r=new ChordRecognizer(17);r.attack(60);r.attack(64);
  assert.deepEqual(r.attack(68,[],4),{pc:4,inv:2});
+});
+
+test('practice recognition restricts spellings, inversions and ambiguous chord identities to the selected items',()=>{
+ const all=stages.filter(s=>s.kind==='quality').flatMap(trainingItems);
+ const pool=all.filter(i=>i.label==='D♭'&&i.inv===1||['Csus2','Gsus4'].includes(i.label));
+ const recognizer=new PracticeRecognizer(pool);
+ function play(keys){
+  recognizer.reset();let matches;
+  for(const n of keys)matches=recognizer.attack(n,[n]);
+  return matches.map(i=>i.label);
+ }
+ assert.deepEqual(play([65,68,73]),['D♭']);
+ assert.deepEqual(play([61,65,68]),[]);
+ assert.deepEqual(play([60,62,67]).sort(),['Csus2','Gsus4']);
 });

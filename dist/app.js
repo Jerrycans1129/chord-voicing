@@ -1,4 +1,4 @@
-import {ChordRecognizer,LevelRecognizer} from './learning.js';
+import {ChordRecognizer,LevelRecognizer,PracticeRecognizer} from './learning.js';
 import {stages,names,qualities,curriculum,currentProgress,trainingItems} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
@@ -60,6 +60,8 @@ const practiceSettings={metronomeOn:true,bpm:90};
 let cards=[],elements=[],elapsed=0,previous=0,running=false,started=false,finished=false;
 let sessionSeconds=0,strikeFlashAt=-Infinity;
 let practiceCountIn=null,frozenIdleSeconds=0;
+let practicePaused=false,draining=false,queueClosed=false,lastContact=-1,pauseMotion=null;
+let endingAt=null,reviewRecognizer=null,reviewMessage='';
 const PRACTICE_IDLE_LIMIT=30;
 const LABEL_FADE_SECONDS=.18;
 const MAX_SECONDS=TOTAL_SECONDS;
@@ -95,8 +97,11 @@ $('instrument').dataset.phone=String(phoneLayout);
 let keyboardBlurOn=true;
 function updateKeyboardBlur(){
  $('instrument').dataset.running=String(running);
- $('instrument').dataset.midiFeedback=String(learningActive||mode!=='practice');
- $('instrument').dataset.performance=String(!learningActive&&started&&!finished);
+ const scene=mode==='practice'&&started;
+ $('instrument').dataset.practiceScene=String(scene);
+ $('instrument').dataset.keysUp=String(practicePaused||(scene&&finished&&endingAt===null));
+ $('instrument').dataset.midiFeedback=String(learningActive||mode!=='practice'||!!reviewRecognizer);
+ $('instrument').dataset.performance=String(!learningActive&&started&&(!finished||scene));
  $('instrument').dataset.challenge=String(mode==='challenge'&&started&&!finished);
  $('instrument').dataset.paused=String(started&&!finished&&!running);
  $('instrument').dataset.hideKeys=String(phoneLayout&&keyboardBlurOn);
@@ -182,12 +187,20 @@ for(let midi=48;midi<=84;midi++){
 // Sustain affects visual sounding notes only, never answer recognition.
 let midiAccess=null,midiConnecting=false;
 const midiInputs=new Map(),midiHeld=new Map(),midiPedals=new Map();
+// A held key stays lit across a mode change, but only fresh attacks enter its recognizer.
+const ignoredAttacks=new WeakMap();
+function isolateMidiInput(){
+ for(const channels of midiHeld.values())for(const keys of channels.values())ignoredAttacks.set(keys,new Set(keys));
+}
+function heldForRecognition(){
+ return [...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys].filter(note=>!ignoredAttacks.get(keys)?.has(note))));
+}
 function paintMidi(){
  const held=new Set([...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys])));
  const sustained=new Set([...midiPedals.values()].flatMap(channels=>[...channels.values()].flatMap(state=>[...state.notes])));
  for(const [note,key] of midiKeys){key.dataset.midiPressed=String(held.has(note));key.dataset.midiSustained=String(sustained.has(note)&&!held.has(note));}
 }
-function clearMidi(){midiHeld.clear();midiPedals.clear();recognizer?.reset();paintMidi();}
+function clearMidi(){midiHeld.clear();midiPedals.clear();recognizer?.reset();reviewRecognizer?.reset();paintMidi();}
 function receiveMidi(id,event){
  if(document.hidden||!midiInputs.has(id))return;
  const data=event.data;
@@ -201,7 +214,7 @@ function receiveMidi(id,event){
  let keys=channels.get(channel);if(!keys){keys=new Set();channels.set(channel,keys);}
  let pedals=midiPedals.get(id);if(!pedals){pedals=new Map();midiPedals.set(id,pedals);}
  let pedal=pedals.get(channel);if(!pedal){pedal={down:false,notes:new Set()};pedals.set(channel,pedal);}
- if(command===0x90&&velocity>0){const fresh=!keys.has(note);keys.add(note);pedal.notes.delete(note);if(fresh)judgeMidi(note,id);}
+ if(command===0x90&&velocity>0){const fresh=!keys.has(note);keys.add(note);pedal.notes.delete(note);if(fresh){ignoredAttacks.get(keys)?.delete(note);judgeMidi(note,id);}}
  else if(command===0x80||command===0x90){if(keys.delete(note)&&pedal.down)pedal.notes.add(note);}
  else if(note===64){pedal.down=velocity>=64;if(!pedal.down)pedal.notes.clear();}
  else if(note===121){pedal.down=false;pedal.notes.clear();}
@@ -211,9 +224,24 @@ function receiveMidi(id,event){
  paintMidi();
 }
 function judgeMidi(note,deviceId){
+ if(reviewRecognizer){
+  if(learningDialogOpen())return;
+  const held=heldForRecognition();
+  const matches=reviewRecognizer.attack(note,held);
+  if(matches.length&&practicePaused){
+   const current=cards[practiceReplayIndex()]?.id;
+   matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current));
+   reviewMessage=[...new Set(matches.map(item=>item.label))].join('　　');
+   paintScene();
+  }else if(matches.length){
+   const ids=new Set(matches.map(item=>item.id));
+   for(const tile of $('summary-items').children)tile.dataset.hit=String(ids.has(tile.dataset.id));
+  }
+  return;
+ }
  if(learningActive){
   if(learningDialogOpen())return;
-  const held=[...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys]));
+  const held=heldForRecognition();
   if(recognizer instanceof LevelRecognizer){
    const match=recognizer.attack(note,held,learningState.pc,learningState.q);
    // Let closely spaced MIDI attacks settle before displaying a partial chord.
@@ -226,7 +254,7 @@ function judgeMidi(note,deviceId){
  if(!running)return;
  advance(performance.now());
  if(!running)return;
- const held=[...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys]));
+ const held=heldForRecognition();
  const active=cards[activeQuestionIndex(cards,sessionSeconds)];
  if(active&&deviceId){active.devices??=new Set();active.devices.add(deviceId);}
  if(mode==='practice'){
@@ -236,7 +264,14 @@ function judgeMidi(note,deviceId){
    if(target?.startAt!==undefined)applyAttack(target,note,held);
   }else{
    const corrected=applyPracticeInput(cards,elapsed,sessionSeconds,note,held);
-   if(corrected)startPracticeCountIn(corrected);
+   if(corrected){
+    // A correction needs four full preparation beats before the next contact.
+    if(draining||sessionSeconds+240/bpm>=PRACTICE_SECONDS-EPSILON){
+     queueClosed=true;trimTail(cards.indexOf(corrected)+1);
+     corrected.practicePassed=true;
+     if(draining)complete(true);
+    }else startPracticeCountIn(corrected);
+   }
   }
  }else for(const index of attackTargets(cards,sessionSeconds).indices){
   const card=cards[index];applyAttack(card,note,held);
@@ -248,7 +283,7 @@ function judgeMidi(note,deviceId){
 function syncMidiInputs(){
  const connected=new Map([...midiAccess.inputs.values()].filter(input=>input.state==='connected').map(input=>[input.id,input]));
  for(const [id,input] of midiInputs){
-  if(connected.get(id)!==input){if(running)advance(performance.now());input.onmidimessage=null;midiInputs.delete(id);recognizer?.reset();midiHeld.delete(id);midiPedals.delete(id);const active=cards[activeQuestionIndex(cards,sessionSeconds)];if(active&&(!connected.size||active.devices?.has(id)))active.assisted=true;}
+  if(connected.get(id)!==input){if(running)advance(performance.now());input.onmidimessage=null;midiInputs.delete(id);recognizer?.reset();reviewRecognizer?.reset();midiHeld.delete(id);midiPedals.delete(id);const active=cards[activeQuestionIndex(cards,sessionSeconds)];if(active&&(!connected.size||active.devices?.has(id)))active.assisted=true;}
  }
  for(const [id,input] of connected){
   if(midiInputs.has(id))continue;
@@ -381,7 +416,7 @@ function hidePauseControls(){
 function inPracticeSession(){return mode==='practice'&&started&&!finished;}
 function openSettings(){
  if(running||$('settings-dialog').open||(mode==='challenge'&&started&&!finished))return;
- recognizer?.reset();
+ recognizer?.reset();reviewRecognizer?.reset();
  updateMetronome();updateTempoControls();
  $('practice-start').hidden=inPracticeSession();
  $('settings-dialog').showModal();
@@ -397,15 +432,33 @@ function showHome(){
 }
 // A card at index i touches the line at musical progress i + 2.
 function canReachLine(index){
- if(mode==='practice')return true;
- if(sessionSeconds>=MAX_SECONDS)return false;
- return sessionSeconds+(index+2-elapsed)*240/bpm<MAX_SECONDS-1e-9;
+ const practice=mode==='practice';
+ const limit=practice?PRACTICE_SECONDS:MAX_SECONDS;
+ if(practice&&index<=lastContact)return true;
+ if(queueClosed)return false;
+ const beatsLeft=practiceCountIn?4-practiceCountIn.beats:0;
+ if(practicePaused&&pauseMotion){
+  return !draining&&sessionSeconds+(index+3-pauseMotion.to)*240/bpm<limit-EPSILON;
+ }
+ return !draining&&sessionSeconds+((index+2-elapsed)*4+beatsLeft)*60/bpm<limit-EPSILON;
 }
-function syncCards(){
- // Tempo changes can invalidate only the unlanded tail. Keep settled attempts.
- while(cards.length>settled&&cards.at(-1).startAt===undefined&&cards.length-1+2>elapsed&&!canReachLine(cards.length-1)){
-  cards.pop();elements.pop();
-  $('falling').replaceChildren(...elements);
+function trimTail(length){
+ while(cards.length>length){
+  cards.pop();
+  const el=elements.pop();
+  if(el.animate&&!el.hidden){
+   const fade=el.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'});
+   fade.onfinish=()=>el.remove();
+  }else el.remove?.();
+ }
+}
+function syncCards(recheck=false){
+ if(!scheduler)return;
+ if(mode==='challenge'||recheck){
+  let length=cards.length;
+  while(length>settled&&!canReachLine(length-1)&&length-1>lastContact&&
+    (mode==='practice'||cards[length-1].startAt===undefined&&length+1>elapsed))length--;
+  trimTail(length);
  }
  while(elapsed+EPSILON>=cards.length&&canReachLine(cards.length))appendCard();
 }
@@ -414,11 +467,10 @@ function updateTrainingHeader(){
  const stage=sessionStage??stages[stageIndex];
  $('training-name').textContent=stage?.name.replace(/\n/g,'')??'';
 }
-function showResult(result){
- const challenge=mode==='challenge';
- $('result-title').textContent=challenge?'闯关成绩':'训练总结';
+function showChallengeResult(result){
+ $('result-title').textContent='闯关成绩';
  $('result-node').textContent=(sessionStage??stages[stageIndex]).name.replace(/\n/g,' ');
- $('result-stars').hidden=!challenge;$('score-row').hidden=!challenge;
+ $('result-stars').hidden=false;$('score-row').hidden=false;
  setStars($('result-stars'),result.stars);
  $('result-score').textContent=String(Math.floor(result.score*10)/10);
  $('result-accuracy').textContent=result.total?percent(result.accuracy):'—';
@@ -433,6 +485,52 @@ function showResult(result){
  $('result-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
  $('result-dialog').showModal();
 }
+function showPracticeSummary(){
+ endingAt=null;
+ const rows=[...run.items.values()].sort((a,b)=>a.points/a.total-b.points/b.total);
+ isolateMidiInput();reviewRecognizer=new PracticeRecognizer(rows.map(row=>row.item));
+ const average=document.createElement('div');average.className='summary-item';
+ const caption=document.createElement('span');caption.textContent='平均正确率：'+(run.total?percent(run.correct/run.total):'—');average.append(caption);
+ const tiles=rows.map(({item,points,total})=>{
+  const tile=document.createElement('div');tile.className='summary-item';tile.dataset.id=item.id;
+  const rate=document.createElement('span');rate.textContent=percent(points/total);
+  const label=document.createElement('span');label.className='summary-label';label.append(cardElement(item));
+  tile.setAttribute('aria-label',[item.label,item.kind==='chord'&&!item.freeOctaves?inversionNames[item.inv]:'',rate.textContent].join(' '));
+  tile.append(rate,label);return tile;
+ });
+ $('summary-items').replaceChildren(average,...tiles);
+ $('summary-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
+ $('practice-summary').hidden=false;
+ measureSummary();updateKeyboardBlur();
+}
+function measureSummary(){
+ if($('practice-summary').hidden)return;
+ const grid=$('summary-items');
+ const labels=grid.querySelectorAll?.('.summary-label');
+ if(!labels)return;
+ let width=grid.firstElementChild.firstElementChild.getBoundingClientRect().width;
+ for(const label of labels){
+  const card=label.firstElementChild.getBoundingClientRect();
+  const halo=label.querySelector('.halo')?.getBoundingClientRect()??card;
+  const left=Math.max(0,card.left-halo.left),right=Math.max(0,halo.right-card.right);
+  label.style.paddingLeft=left+'px';label.style.paddingRight=right+'px';
+  width=Math.max(width,card.width+left+right);
+ }
+ grid.style.setProperty('--item-width',Math.ceil(width)+'px');
+}
+function fitPracticeMessage(){
+ const cue=$('practice-count-in');
+ if(cue.hidden||cue.dataset.message!=='true')return;
+ cue.style.fontSize='';
+ if(!cue.clientWidth)return;
+ const style=getComputedStyle(cue),size=parseFloat(style.fontSize);
+ const probe=document.createElement('span');probe.textContent=cue.textContent;
+ probe.style.cssText='position:absolute;visibility:hidden;white-space:pre;width:max-content';
+ cue.append(probe);
+ const width=probe.getBoundingClientRect().width;probe.remove();
+ if(width>cue.clientWidth-24)cue.style.fontSize=Math.max(22,Math.floor(size*(cue.clientWidth-24)/width))+'px';
+}
+globalThis.addEventListener?.('resize',()=>{measureSummary();fitPracticeMessage();});
 function percent(value){return (value*100).toFixed(1)+'%';}
 function cardElement(card){
   const el=document.createElement('div');el.className='card';el.dataset.inv=card.inv;el.dataset.freeOctaves=String(!!card.freeOctaves);el.dataset.size=card.kind==='note'?1:qualities[card.q].intervals.length;
@@ -459,6 +557,8 @@ function appendCard(){
   $('falling').append(el);elements.push(el);cards.push(card);
 }
 function reset(){
+ practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMessage='';
+ $('practice-tools').hidden=true;$('practice-summary').hidden=true;
  practiceCountIn=null;frozenIdleSeconds=0;
  releaseScreenLock();stopMetronome();lastAudioBeat=-1;audioBarOffset=0;
  running=false;started=false;finished=false;$('pause-screen').hidden=true;elapsed=0;previous=0;sessionSeconds=0;settled=0;run=createRun();run.items=new Map();
@@ -479,8 +579,17 @@ function pauseSession(){
  hidePauseControls();$('pause-screen').hidden=mode==='practice';
  if(mode==='practice'){
   const card=cards[practiceReplayIndex()];
-  if(!card.recorded)card.assisted=true;
-  openLearning(card.q,card.pc,card.inv??0,names[card.pc].indexOf(card.name));
+  practicePaused=true;reviewMessage='';
+  isolateMidiInput();reviewRecognizer=new PracticeRecognizer(scheduler.items);
+  if(card){
+   if(!card.recorded)card.assisted=true;
+   pauseMotion={from:elapsed,to:practiceReplayIndex()+2,at:performance.now()};
+   for(const [note,dot] of answerDots){
+    dot.hidden=targetForNote(card,note)===undefined;dot.dataset.root=String(note%12===card.pc);
+   }
+  }
+  $('practice-tools').hidden=false;$('settings-toggle').hidden=false;
+  updateKeyboardBlur();
  }
  paintScene();
 }
@@ -492,8 +601,8 @@ function practiceReplayIndex(){
 }
 function rewindPractice(){
  const index=practiceReplayIndex();
- // Before the first label reaches the zone, replay its current approach bar.
- elapsed=Math.min(Math.floor(elapsed+EPSILON),index+2);
+ // Replay from upper-line contact, including while the session clock is at zero.
+ elapsed=index+2;
  for(const card of cards.slice(index)){
   card.hits.clear();
   card.wrong=false;
@@ -520,22 +629,39 @@ function play(){
  if(running){pause();return;}
  if(!canStartTraining())return;
  if(finished)reset();
- const resumingPractice=learningActive&&inPracticeSession();
- if(resumingPractice)rewindPractice();
+ const resumingPractice=practicePaused;
+ if(resumingPractice&&cards[practiceReplayIndex()])rewindPractice();
+ const opening=mode==='practice'&&!started;
+ if(opening){elapsed=2;audioBarOffset=-1;}
+ if(resumingPractice||opening)isolateMidiInput();
+ practicePaused=false;pauseMotion=null;reviewRecognizer=null;reviewMessage='';
+ $('practice-tools').hidden=true;
  if(learningActive)closeLearning();
  keyboardBlurOn=mode==='challenge';
  $('pause-screen').hidden=true;
  run.started=true;started=true;running=true;
- syncCards();
- if(!resumingPractice)stampSessionBoundaries(elapsed,elapsed,sessionSeconds);
+ if(opening||(resumingPractice&&cards[practiceReplayIndex()]))startPracticeCountIn();
+ syncCards(true);
+ if(!resumingPractice&&!opening)stampSessionBoundaries(elapsed,elapsed,sessionSeconds);
  settleAnswers();updateTimer();
- hidePauseControls();updateKeyboardBlur();previous=performance.now();unlockAudio();void keepScreenAwake();$('overlay').hidden=true;
- if(resumingPractice)startPracticeCountIn();
+ hidePauseControls();updateKeyboardBlur();previous=performance.now();unlockAudio();
+ if(practiceCountIn)scheduleMetronome();
+ void keepScreenAwake();$('overlay').hidden=true;
+
  paintScene();
 }
-function complete(){
+function complete(natural=false){
  if(!started||finished)return;
  running=false;finished=true;releaseScreenLock();stopMetronome();
+ if(mode==='practice'){
+  practicePaused=false;pauseMotion=null;reviewRecognizer=null;
+  $('practice-tools').hidden=true;hidePauseControls();
+  elements.forEach(el=>{el.hidden=true;});
+  run.seconds=Math.min(sessionSeconds,PRACTICE_SECONDS);
+  endingAt=natural?performance.now():null;
+  if(!natural)showPracticeSummary();
+  updateKeyboardBlur();paintScene();return;
+ }
  run.seconds=sessionSeconds;
  const result=calculateScore(run);
  if(mode==='challenge'&&(sessionStage??stages[stageIndex]).route==='train'&&read(recordsVersionKey,generation)===generation){
@@ -546,7 +672,7 @@ function complete(){
  }
  if($('settings-dialog').open)$('settings-dialog').close();
  elements.forEach(el=>{el.hidden=true;});updateTrainingHeader();
- strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');showHome();focusCurrentStage();showResult(result);
+ strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');showHome();focusCurrentStage();showChallengeResult(result);
 }
 function settleCard(card){
  if(card.recorded)return;
@@ -572,7 +698,9 @@ function stampSessionBoundaries(fromProgress,toProgress,fromSeconds){
 function advance(now){
  if(!running){previous=now;return;}
  const limit=mode==='practice'?PRACTICE_SECONDS:MAX_SECONDS;
- let remaining=Math.min(limit-sessionSeconds,Math.max(0,(now-previous)/1000));
+ const wallSeconds=Math.max(0,(now-previous)/1000);
+ let remaining=draining?wallSeconds:Math.min(limit-sessionSeconds,wallSeconds);
+ const afterDeadline=wallSeconds-remaining;
  previous=now;
  while(remaining>EPSILON){
   syncCards();
@@ -587,6 +715,7 @@ function advance(now){
    sessionSeconds+=consumed;remaining=Math.max(0,remaining-consumed);
    if(practiceCountIn.beats>=4-EPSILON){
     if(practiceCountIn.correctedCard)practiceCountIn.correctedCard.practicePassed=true;
+    if(next&&sessionSeconds<limit-EPSILON)lastContact=Math.max(lastContact,practiceCountIn.targetIndex);
     practiceCountIn=null;
     audioBarOffset++;strikeFlashAt=sessionSeconds;
    }
@@ -596,34 +725,57 @@ function advance(now){
   const step=motionStep(elapsed,remaining,bpm,stopProgress(cards,mode));
   elapsed=step.progress;
   const waiting=step.frozen&&step.movingSeconds<=EPSILON;
-  const consumed=waiting?Math.min(remaining,PRACTICE_IDLE_LIMIT-frozenIdleSeconds):Math.min(remaining,step.movingSeconds);
+  const consumed=waiting?Math.min(remaining,Math.max(0,PRACTICE_IDLE_LIMIT-frozenIdleSeconds)):Math.min(remaining,step.movingSeconds);
   if(waiting)frozenIdleSeconds+=consumed;
   sessionSeconds+=consumed;remaining=Math.max(0,remaining-consumed);
   syncCards();stampSessionBoundaries(fromProgress,elapsed,fromSeconds);settleAnswers();
-  if(mode==='practice')updatePracticeState(cards,elapsed);
+  if(mode==='practice'){
+   updatePracticeState(cards,elapsed);
+   const index=Math.floor(elapsed+EPSILON)-2;
+   if(cards[index]&&sessionSeconds<limit-EPSILON&&(index===0||cards[index-1].practicePassed))lastContact=Math.max(lastContact,index);
+   if(draining&&elapsed>=lastContact+3-EPSILON&&cards[lastContact]?.practicePassed){complete(true);break;}
+  }
   cards.forEach((card,index)=>{
    if(card.fadeAt===undefined&&elapsed>=index+3-EPSILON&&(mode==='challenge'||card.practicePassed)){
     card.fadeAt=fromSeconds+Math.max(0,index+3-fromProgress)*240/bpm;
    }
   });
-  if(frozenIdleSeconds>=PRACTICE_IDLE_LIMIT&&sessionSeconds<limit-EPSILON){pauseSession();break;}
+  if(frozenIdleSeconds>=PRACTICE_IDLE_LIMIT&&(draining||sessionSeconds<limit-EPSILON)){pauseSession();break;}
   const boundary=Math.floor(elapsed+EPSILON);
   if(boundary>=2&&boundary>Math.floor(fromProgress+EPSILON)&&cards[boundary-2]&&elapsed<stopProgress(cards,mode)-EPSILON){
    strikeFlashAt=fromSeconds+(boundary-fromProgress)*240/bpm;
   }
  }
  run.seconds=Math.min(sessionSeconds,limit);
- if(sessionSeconds>=limit-EPSILON){sessionSeconds=limit;complete();}
+ if(!draining&&sessionSeconds>=limit-EPSILON){
+  sessionSeconds=limit;
+  if(mode==='challenge')complete();
+  else{
+   draining=true;trimTail(lastContact+1);
+   if(lastContact<0||(elapsed>=lastContact+3-EPSILON&&
+     (cards[lastContact].practicePassed||practiceCountIn?.correctedCard===cards[lastContact])))complete(true);
+   else if(afterDeadline>EPSILON){previous=now-afterDeadline*1000;advance(now);}
+  }
+ }
  updateTimer();
 }
 function paintScene(){
  updateTrainingHeader();
  // Opening labels travel for eight beats; cue the final bar before contact.
- const openingBeats=elapsed>=1-EPSILON&&elapsed<2-EPSILON?Math.max(0,(elapsed-1)*4):undefined;
+ const openingBeats=mode==='challenge'&&elapsed>=1-EPSILON&&elapsed<2-EPSILON?Math.max(0,(elapsed-1)*4):undefined;
  const cueBeats=practiceCountIn?.beats??openingBeats;
  const countIn=$('practice-count-in');
+ const ended=endingAt!==null&&performance.now()-endingAt>=500;
+ if(ended&&performance.now()-endingAt>=1500)showPracticeSummary();
+ const message=practicePaused?reviewMessage:ended&&endingAt!==null?'训练结束':'';
+ countIn.dataset.message=String(!!message);
  countIn.hidden=!running||finished||cueBeats===undefined||cueBeats>=4-EPSILON;
- if(!countIn.hidden){
+ if(message){
+  countIn.hidden=false;
+  if(countIn.textContent!==message){countIn.textContent=message;fitPracticeMessage();}
+ }
+ else if(!countIn.hidden){
+  countIn.style.fontSize='';
   const label=['3','2','1','GO!'][Math.min(3,Math.floor(cueBeats+EPSILON))];
   if(countIn.textContent!==label)countIn.textContent=label;
  }
@@ -633,8 +785,10 @@ function paintScene(){
  syncCards();
  const height=$('falling').clientHeight,zoneHeight=$('performance-frost').clientHeight;
  const blocked=mode==='practice'?practiceBlockedIndex(cards):-1;
+ const t=pauseMotion?Math.min(1,(performance.now()-pauseMotion.at)/250):0;
+ const position=pauseMotion?pauseMotion.from+(pauseMotion.to-pauseMotion.from)*t:elapsed;
  cards.forEach((card,index)=>{
-  const el=elements[index],geometry=labelGeometry(index,elapsed,height,zoneHeight);
+  const el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight);
   const opacity=card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
   el.dataset.landed=String(geometry.landed);
@@ -663,7 +817,7 @@ for(const [id,delta] of [['bpm-decrease',-10],['bpm-increase',10]])$(id).addEven
  if(running||(mode==='challenge'&&started&&!finished))return;
  practiceSettings.bpm=normalizeBpm(practiceSettings.bpm+delta);
  if(mode==='practice')bpm=practiceSettings.bpm;
- updateTempoControls();stopMetronome();syncCards();paintScene();
+ updateTempoControls();stopMetronome();syncCards(true);paintScene();
 });
 $('metronome').addEventListener('click',e=>{
  e.stopPropagation();if(mode==='challenge'&&started&&!finished)return;metronomeOn=!metronomeOn;
@@ -696,19 +850,19 @@ function openLearning(q,pc,inv,spelling){
  const poolQualities=new Set(pool.map(item=>item.q));
  // Free practice keeps its category browser independent of the selected exercise cells.
  const previewItems=stage.route?pool:catalogue.filter(item=>poolQualities.has(item.q));
- const browseRoute=stage.route==='learn'&&q!==undefined&&!inPracticeSession();
+ const browseRoute=stage.route==='learn'&&q!==undefined;
  const kinds=browseRoute?stages.filter(s=>s.kind==='quality').map(s=>s.combos[0].q):
   [...new Set(previewItems.filter(item=>item.kind==='chord').map(item=>item.q))];
  learningState={q,pc,inv,spelling,kinds,previewItems,browseRoute,expanded:false};
  recognizer=q===undefined?null:stage.route==='train'&&kinds.length>1?new LevelRecognizer(kinds):new ChordRecognizer(q);
- const showScope=stage.route==='train'&&!inPracticeSession();
+ const showScope=stage.route==='train';
  $('learning').dataset.scope=String(showScope);
  $('scope-action').hidden=!showScope;
  if(showScope)$('scope-action').textContent=stage.items?stage.name+'手型说明':stage.name.split('\n')[0]+'说明';
- $('overlay-action').hidden=stage.route!=='train'||inPracticeSession();
+ $('overlay-action').hidden=stage.route!=='train';
  learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
  $('instrument').dataset.learning='true';$('overlay').hidden=true;$('learning').hidden=false;$('settings-toggle').hidden=true;
- $('learning-back').textContent='退出';$('learning-settings').textContent=inPracticeSession()?'训练设置':'30分钟专注训练';$('free-action').hidden=true;
+ $('learning-back').textContent='退出';$('learning-settings').textContent='30分钟专注训练';$('free-action').hidden=true;
  $('learning-title').textContent=q===undefined?'单音识别':qualities[q].name+'和弦';
  $('learning-title').hidden=kinds.length>1;
  $('quality-picker').hidden=kinds.length<2;
@@ -755,13 +909,10 @@ function paintLearning(){
   dot.dataset.root=String(pitchClass===pc);
  }
 }
-$('learning').addEventListener('click',e=>{
- e.stopPropagation();
- if(learningActive&&inPracticeSession()&&!e.target.closest('button,select')&&!$('settings-dialog').open)play();
-});
-$('learning-back').addEventListener('click',()=>inPracticeSession()?complete():showHome());
+$('learning').addEventListener('click',e=>e.stopPropagation());
+$('learning-back').addEventListener('click',showHome);
 function openSystem(event){
- event.stopPropagation();recognizer?.reset();$('system-dialog').showModal();
+ event.stopPropagation();recognizer?.reset();reviewRecognizer?.reset();$('system-dialog').showModal();
 }
 $('learning-system').addEventListener('click',openSystem);
 $('scope-action').addEventListener('click',()=>{
@@ -886,16 +1037,22 @@ $('pause-exit').addEventListener('click',e=>{e.stopPropagation();complete();});
 $('learn-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('practice-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('overlay-action').addEventListener('click',e=>{e.stopPropagation();startMode('challenge');});
+$('practice-tools').addEventListener('click',e=>e.stopPropagation());
+$('paused-settings').addEventListener('click',openSettings);
+$('paused-exit').addEventListener('click',()=>complete());
+$('summary-retry').addEventListener('click',e=>{e.stopPropagation();selection=sessionStage;startMode('practice');});
+$('summary-home').addEventListener('click',e=>{e.stopPropagation();reset();focusCurrentStage();});
 $('settings-toggle').addEventListener('click',openSystem);
 $('settings-dialog').addEventListener('click',e=>e.stopPropagation());
 $('settings-close').addEventListener('click',e=>{e.stopPropagation();$('settings-dialog').close();});
 $('result-dialog').addEventListener('click',e=>e.stopPropagation());
 $('result-home').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();});
-$('result-retry').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();if(mode==='practice')startLearning(sessionStage);else startMode('challenge');});
+$('result-retry').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();startMode('challenge');});
 $('overlay').addEventListener('click',e=>e.stopPropagation());
-document.addEventListener('click',()=>{
+document.addEventListener('click',event=>{
  if($('midi-warning').open||learningDialogOpen()||$('result-dialog').open)return;
  if(running)pause();
+ else if(practicePaused&&!event?.target?.closest('#keyboard,button,dialog'))play();
 });
 function backgroundSession(){pause();clearMidi();releaseAudio();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)backgroundSession();});
@@ -983,10 +1140,26 @@ function setupPracticeControls(){
   stageIndex=currentProgress(results);mode='challenge';
   $('reset-dialog').close();$('system-dialog').close();reset();focusCurrentStage();
  });
- $('tips-toggle').addEventListener('click',()=>{$('tips-text').value=tips.join('\n');$('tips-dialog').showModal();});
+ // A 320px landscape viewport leaves 270px after instrument and summary insets.
+ const tipWidth=270,tipFont=16,tipLines=3;
+ const maxTipChars=Math.floor(tipWidth/tipFont)*tipLines;
+ $('tips-limit').textContent='每行一条，每条最多 '+maxTipChars+' 个字。';
+ $('tips-text').addEventListener('input',()=>$('tips-text').setCustomValidity(''));
+ $('tips-toggle').addEventListener('click',()=>{$('tips-text').setCustomValidity('');$('tips-text').value=tips.join('\n');$('tips-dialog').showModal();});
  $('tips-close').addEventListener('click',()=>$('tips-dialog').close());
  $('tips-save').addEventListener('click',()=>{
-  tips=$('tips-text').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const editor=$('tips-text');
+  const lines=editor.value.split(/\r?\n/).map(line=>line.trim());
+  const probe=document.createElement('p');
+  probe.style.cssText='position:absolute;visibility:hidden;width:'+tipWidth+'px;font:16px/20px sans-serif;overflow-wrap:anywhere;line-break:anywhere;margin:0';
+  $('tips-dialog').append(probe);
+  const invalid=lines.findIndex(line=>{
+   probe.textContent=line;
+   return [...line].length>maxTipChars||probe.offsetHeight>tipLines*20;
+  });
+  probe.remove?.();
+  if(invalid>=0){editor.setCustomValidity('第 '+(invalid+1)+' 行超过三行或 '+maxTipChars+' 字，请缩短。');editor.reportValidity();return;}
+  tips=lines.filter(Boolean);
   save('voicing-tips',tips);$('tips-dialog').close();
  });
  $('practice-start').addEventListener('click',()=>{
