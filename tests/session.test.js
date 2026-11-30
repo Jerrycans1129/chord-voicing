@@ -911,8 +911,17 @@ test('in-place pause retains exact answer dots, explores the MIDI pool and resum
  documentHandlers.click();assert.equal(nodes.get('learning').hidden,true);
  const dots=()=>run('[...answerDots].filter(([,d])=>!d.hidden).map(([n])=>n).join()');
  assert.equal(dots(),run('original.targets.join()'));
- for(const n of [61,65,68]){send([144,n,100]);send([128,n,0]);}
- assert.deepEqual(new Set(run('reviewMessage').split('　　')),new Set(['D♭','C♯']));
+ for(const n of [61,65,68])send([144,n,100]);
+ const cue=nodes.get('practice-count-in');
+ assert.deepEqual(new Set(cue.textContent.split('\n')),new Set(['D♭','C♯']));
+ send([144,73,100]);send([176,64,127]);
+ for(const n of [61,65,68])send([128,n,0]);
+ assert.equal(cue.hidden,false);
+ send([144,73,0]);assert.equal(cue.hidden,true);
+ for(const n of [61,65,68])send([144,n,100]);
+ assert.equal(cue.hidden,false);
+ send([144,62,100]);assert.equal(cue.hidden,true);
+ for(const n of [61,65,68,62])send([128,n,0]);
  assert.equal(dots(),run('original.targets.join()'));
  nodes.get('paused-settings').handlers.click();assert.equal(nodes.get('settings-dialog').open,true);
  assert.equal(nodes.get('practice-start').hidden,true);
@@ -925,7 +934,7 @@ test('in-place pause retains exact answer dots, explores the MIDI pool and resum
 test('single-note practice pause shows and recognizes individual pitch classes',()=>{
  const {run,nodes}=session();
  run("selectNode('notes-two');startMode('practice');pause();judgeMidi(61)");
- assert.equal(run('reviewMessage.includes("D♭")'),true);
+ assert.ok(nodes.get('practice-count-in').textContent.includes('D♭'));
  assert.deepEqual(Array.from(run('[...answerDots].filter(([,dot])=>!dot.hidden).map(([n])=>n)')),Array.from(run('cards[0].targets')));
 });
 
@@ -1118,4 +1127,24 @@ test('a bottom correction after zero completes immediately with the original gra
  run('for(const n of cards[0].targets)judgeMidi(n)');
  assert.equal(run('finished&&practiceCountIn===null'),true);
  assert.equal(run('run.total'),1);assert.equal(run('run.correct'),0);
+});
+
+test('queued labels fade after the keyboard arrives and return on the first preparation beat',()=>{
+ const {run}=session();
+ run("startMode('practice');now=3300;pause();const current=practiceReplayIndex();now+=249;render(now)");
+ assert.ok(run("elements.every(el=>el.dataset.pauseFade==='false')"));
+ run('now+=1;render(now)');
+ assert.ok(run("elements.length>1&&elements.every((el,i)=>el.dataset.pauseFade===String(i!==current))"));
+ run('play()');
+ assert.ok(run("practiceCountIn.beats===0&&elements.every(el=>el.dataset.pauseFade==='false')"));
+});
+
+test('paused arpeggios clear when the last physical octave is released or disconnected',async()=>{
+ const {run,nodes,send,input,access}=midiSession();await run('connectMidi()');
+ run("selectNode('quality-0');startMode('practice');pause()");
+ const cue=nodes.get('practice-count-in');
+ for(const n of [60,64]){send([144,n,100]);send([128,n,0]);}
+ send([144,67,100]);assert.equal(cue.textContent,'C');assert.equal(cue.hidden,false);
+ send([145,79,100]);send([176,123,0]);assert.equal(cue.hidden,false);
+ input.state='disconnected';access.onstatechange();assert.equal(cue.hidden,true);
 });

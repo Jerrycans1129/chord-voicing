@@ -199,3 +199,8 @@ dialog.full-page[open]{display:flex;flex-direction:column;inset:0;width:100%;hei
  #practice-summary{padding-block:4px;gap:4px}
  .summary-actions button{min-height:30px;padding-block:4px}
 }
+
+.instrument[data-practice-scene="true"] #practice-count-in[data-review="true"]{top:48px;bottom:calc(var(--performance-h) + 36px);font-size:clamp(28px,min(12vw,18vh),108px);line-height:1.08;white-space:pre}
+.instrument[data-practice-scene="true"] #falling .card{transition:filter 180ms linear}
+#falling .card[data-pause-fade="true"]{filter:opacity(0)}
+@media(prefers-reduced-motion:reduce){.instrument[data-practice-scene="true"] #falling .card{transition:none}}

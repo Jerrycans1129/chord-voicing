@@ -61,7 +61,7 @@ let cards=[],elements=[],elapsed=0,previous=0,running=false,started=false,finish
 let sessionSeconds=0,strikeFlashAt=-Infinity;
 let practiceCountIn=null,frozenIdleSeconds=0;
 let practicePaused=false,draining=false,queueClosed=false,lastContact=-1,pauseMotion=null;
-let endingAt=null,reviewRecognizer=null,reviewMessage='';
+let endingAt=null,reviewRecognizer=null,reviewMatches=[];
 const PRACTICE_IDLE_LIMIT=30;
 const LABEL_FADE_SECONDS=.18;
 const MAX_SECONDS=TOTAL_SECONDS;
@@ -195,7 +195,16 @@ function isolateMidiInput(){
 function heldForRecognition(){
  return [...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys].filter(note=>!ignoredAttacks.get(keys)?.has(note))));
 }
+function includesReviewTone(item,note){
+ const interval=(note%12-item.pc+12)%12;
+ return item.kind==='note'?interval===0:qualities[item.q].intervals.some(tone=>tone%12===interval);
+}
 function paintMidi(){
+ if(practicePaused&&reviewMatches.length){
+  const held=heldForRecognition();
+  const remaining=reviewMatches.filter(item=>held.some(note=>includesReviewTone(item,note)));
+  if(remaining.length!==reviewMatches.length){reviewMatches=remaining;paintScene();}
+ }
  const held=new Set([...midiHeld.values()].flatMap(channels=>[...channels.values()].flatMap(keys=>[...keys])));
  const sustained=new Set([...midiPedals.values()].flatMap(channels=>[...channels.values()].flatMap(state=>[...state.notes])));
  for(const [note,key] of midiKeys){key.dataset.midiPressed=String(held.has(note));key.dataset.midiSustained=String(sustained.has(note)&&!held.has(note));}
@@ -225,13 +234,15 @@ function receiveMidi(id,event){
 }
 function judgeMidi(note,deviceId){
  if(reviewRecognizer){
+  if(practicePaused)reviewMatches=reviewMatches.filter(item=>includesReviewTone(item,note));
   if(learningDialogOpen())return;
   const held=heldForRecognition();
   const matches=reviewRecognizer.attack(note,held);
-  if(matches.length&&practicePaused){
-   const current=cards[practiceReplayIndex()]?.id;
-   matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current));
-   reviewMessage=[...new Set(matches.map(item=>item.label))].join('　　');
+  if(practicePaused){
+   if(matches.length){
+    const current=cards[practiceReplayIndex()]?.id;
+    reviewMatches=matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current));
+   }
    paintScene();
   }else if(matches.length){
    const ids=new Set(matches.map(item=>item.id));
@@ -525,10 +536,11 @@ function fitPracticeMessage(){
  if(!cue.clientWidth)return;
  const style=getComputedStyle(cue),size=parseFloat(style.fontSize);
  const probe=document.createElement('span');probe.textContent=cue.textContent;
- probe.style.cssText='position:absolute;visibility:hidden;white-space:pre;width:max-content';
+ probe.style.cssText='position:absolute;visibility:hidden;white-space:pre;width:max-content;line-height:inherit';
  cue.append(probe);
- const width=probe.getBoundingClientRect().width;probe.remove();
- if(width>cue.clientWidth-24)cue.style.fontSize=Math.max(22,Math.floor(size*(cue.clientWidth-24)/width))+'px';
+ const bounds=probe.getBoundingClientRect();probe.remove();
+ const scale=Math.min(1,(cue.clientWidth-24)/bounds.width,cue.clientHeight/bounds.height);
+ if(scale<1)cue.style.fontSize=Math.floor(size*scale)+'px';
 }
 globalThis.addEventListener?.('resize',()=>{measureSummary();fitPracticeMessage();});
 function percent(value){return (value*100).toFixed(1)+'%';}
@@ -557,7 +569,7 @@ function appendCard(){
   $('falling').append(el);elements.push(el);cards.push(card);
 }
 function reset(){
- practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMessage='';
+ practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMatches=[];
  $('practice-tools').hidden=true;$('practice-summary').hidden=true;
  practiceCountIn=null;frozenIdleSeconds=0;
  releaseScreenLock();stopMetronome();lastAudioBeat=-1;audioBarOffset=0;
@@ -579,7 +591,7 @@ function pauseSession(){
  hidePauseControls();$('pause-screen').hidden=mode==='practice';
  if(mode==='practice'){
   const card=cards[practiceReplayIndex()];
-  practicePaused=true;reviewMessage='';
+  practicePaused=true;reviewMatches=[];
   isolateMidiInput();reviewRecognizer=new PracticeRecognizer(scheduler.items);
   if(card){
    if(!card.recorded)card.assisted=true;
@@ -634,7 +646,7 @@ function play(){
  const opening=mode==='practice'&&!started;
  if(opening){elapsed=2;audioBarOffset=-1;}
  if(resumingPractice||opening)isolateMidiInput();
- practicePaused=false;pauseMotion=null;reviewRecognizer=null;reviewMessage='';
+ practicePaused=false;pauseMotion=null;reviewRecognizer=null;reviewMatches=[];
  $('practice-tools').hidden=true;
  if(learningActive)closeLearning();
  keyboardBlurOn=mode==='challenge';
@@ -767,17 +779,21 @@ function paintScene(){
  const countIn=$('practice-count-in');
  const ended=endingAt!==null&&performance.now()-endingAt>=500;
  if(ended&&performance.now()-endingAt>=1500)showPracticeSummary();
- const message=practicePaused?reviewMessage:ended&&endingAt!==null?'训练结束':'';
+ const reviewing=practicePaused&&reviewMatches.length>0;
+ const message=reviewing?[...new Set(reviewMatches.map(item=>item.label))].join('\n'):ended&&endingAt!==null?'训练结束':'';
+ countIn.dataset.review=String(reviewing);
  countIn.dataset.message=String(!!message);
- countIn.hidden=!running||finished||cueBeats===undefined||cueBeats>=4-EPSILON;
  if(message){
+  const changed=countIn.hidden||countIn.textContent!==message;
   countIn.hidden=false;
-  if(countIn.textContent!==message){countIn.textContent=message;fitPracticeMessage();}
- }
- else if(!countIn.hidden){
-  countIn.style.fontSize='';
-  const label=['3','2','1','GO!'][Math.min(3,Math.floor(cueBeats+EPSILON))];
-  if(countIn.textContent!==label)countIn.textContent=label;
+  if(changed){countIn.textContent=message;fitPracticeMessage();}
+ }else{
+  countIn.hidden=!running||finished||cueBeats===undefined||cueBeats>=4-EPSILON;
+  if(!countIn.hidden){
+   countIn.style.fontSize='';
+   const label=['3','2','1','GO!'][Math.min(3,Math.floor(cueBeats+EPSILON))];
+   if(countIn.textContent!==label)countIn.textContent=label;
+  }
  }
  const flash=running&&!finished?Math.max(0,1-(sessionSeconds-strikeFlashAt)/.18):0;
  $('strike').style.setProperty('--strike-flash',String(flash));
@@ -791,6 +807,7 @@ function paintScene(){
   const el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight);
   const opacity=card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
+  el.dataset.pauseFade=String(pauseMotion!==null&&t===1&&index!==pauseMotion.to-2);
   el.dataset.landed=String(geometry.landed);
   // B stays neutral until its early window opens at the end of the count-in.
   el.dataset.feedback=blocked>=0&&index===blocked+1&&(!practiceCountIn||card.startAt===undefined)?'waiting':card.feedback||'waiting';
