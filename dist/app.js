@@ -383,9 +383,10 @@ function updateRoute(){
   button.setAttribute('aria-label',stage.name+completion+(stage===recommended?' · 推荐练习':''));
   if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
  }
- for(const [id,route] of [['learn-action','learn'],['practice-action','train'],['challenge-action','challenge']]){
-  $(id).disabled=route!==selectedRoute;
-  $(id).setAttribute('aria-pressed',String(route===selectedRoute));
+ for(const [id,route] of [['learn-action','learn'],['challenge-action','challenge']]){
+  const available=route===selectedRoute||(route==='learn'&&selectedRoute==='train');
+  $(id).disabled=!available;
+  $(id).setAttribute('aria-pressed',String(available));
  }
 }
 function focusCurrentStage(){stageButtons.get(stages[stageIndex].id).scrollIntoView?.({block:'nearest',inline:'center'});}
@@ -451,6 +452,12 @@ function openSettings(){
  updateMetronome();updateTempoControls();
  $('practice-start').hidden=inPracticeSession();
  $('settings-dialog').showModal();
+}
+
+function openPracticeSettings(stage=stages[stageIndex]){
+ if(started&&!finished)return;
+ selection=stage;mode='practice';bpm=practiceSettings.bpm;metronomeOn=practiceSettings.metronomeOn;
+ openSettings();
 }
 
 function closeLearning(){
@@ -1003,7 +1010,7 @@ function openLearning(q,pc,inv,spelling){
  $('overlay-action').hidden=stage.route!=='challenge';
  learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
  $('instrument').dataset.learning='true';$('overlay').hidden=true;$('learning').hidden=false;$('settings-toggle').hidden=true;
- $('learning-back').textContent='退出';$('learning-settings').textContent='30分钟专注训练';$('free-action').hidden=true;
+ $('learning-back').textContent='退出';$('free-action').hidden=true;
  $('learning-title').textContent=q===undefined?'单音识别':qualities[q].name+'和弦';
  $('learning-title').hidden=kinds.length>1;
  $('quality-picker').hidden=kinds.length<2;
@@ -1111,7 +1118,6 @@ $('scope-action').addEventListener('click',()=>{
  recognizer?.reset();$('scope-dialog').showModal();
 });
 $('scope-close').addEventListener('click',()=>$('scope-dialog').close());
-$('learning-settings').addEventListener('click',openSettings);
 const picker=$('quality-picker'),track=$('quality-track');
 let qualityDrag=null,skipQualityClick=false,revealedOnPress=false;
 function qualityAt(offset){
@@ -1203,7 +1209,7 @@ picker.addEventListener('pointerleave',event=>{
 
 $('pause-exit').addEventListener('click',e=>{e.stopPropagation();complete();});
 $('learn-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
-$('practice-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
+$('practice-action').addEventListener('click',e=>{e.stopPropagation();openPracticeSettings();});
 $('challenge-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('overlay-action').addEventListener('click',e=>{e.stopPropagation();startMode('challenge');});
 $('practice-tools').addEventListener('click',e=>e.stopPropagation());
@@ -1323,7 +1329,7 @@ function setupPracticeControls(){
  });
  $('free-next').addEventListener('click',()=>{
   if(freeSelection.size<4)return;
-  $('free-dialog').close();startLearning({name:'自由训练',items:catalogue.filter(i=>freeSelection.has(i.id))});
+  $('free-dialog').close();openPracticeSettings({name:'自由训练',items:catalogue.filter(i=>freeSelection.has(i.id))});
  });
  $('free-close').addEventListener('click',()=>$('free-dialog').close());
  $('midi-close').addEventListener('click',()=>$('midi-dialog').close());

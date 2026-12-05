@@ -218,7 +218,7 @@ test('disconnect blocks every resume entry until a device reconnects',async()=>{
 test('startup recommends only a training node without selecting either route',()=>{
  const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(){}}});
  assert.equal(run('stages[stageIndex].id'),'notes-two');
- for(const id of ['learn-action','practice-action','challenge-action'])assert.equal(nodes.get(id).disabled,true);
+ for(const id of ['learn-action','challenge-action'])assert.equal(nodes.get(id).disabled,true);
  run("selectNode('quality-8');startLearning();startMode('challenge')");
  assert.equal(run('started'),false);assert.equal(nodes.get('overlay-action').hidden,true);
  assert.equal(nodes.get('learn-action').disabled,false);
@@ -262,14 +262,16 @@ test('training header names stages and tracks active time through pause, resume 
 });
 
 
-test('practice previews every node before setup and timed play',()=>{
- for(const id of ['notes-two','notes-all','quality-0','quality-11','level-2','level-6-v2']){
-  const {run,nodes}=session();run(`selectNode('${id}')`);
-  nodes.get({learn:'learn-action',train:'practice-action',challenge:'challenge-action'}[run('selectedRoute')]).handlers.click({stopPropagation(){}});
-  assert.equal(run('learningActive'),true);assert.equal(run('started'),false);
-  nodes.get('learning-settings').handlers.click();
+test('home practice opens setup directly for recommended and selected nodes',()=>{
+ for(const id of [null,...theory.stages.map(stage=>stage.id)]){
+  const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(){}}});
+  if(id)run(`selectNode('${id}')`);
+  assert.ok(!nodes.get('practice-action').disabled);
+  nodes.get('practice-action').handlers.click({stopPropagation(){}});
+  assert.equal(run('learningActive'),false);assert.equal(run('started'),false);
   assert.equal(nodes.get('settings-dialog').open,true);
   nodes.get('practice-start').handlers.click();
+  assert.equal(run('sessionStage.id'),id??'notes-two');assert.equal(run('mode'),'practice');
   assert.equal(run('running'),true);run('pause();complete()');assert.equal(nodes.get('practice-summary').hidden,false);
  }
 });
@@ -958,7 +960,7 @@ test('home space cannot launch a session after leaving chord learning or practic
   checkHome();
   if(connected){
    run("selectNode('quality-0')");
-   click('learn-action');click('learning-settings');click('practice-start');space();
+   click('practice-action');click('practice-start');space();
    assert.equal(run('practicePaused'),true);
    space();assert.equal(run('running'),true);
    space();click('paused-exit');click('summary-home');checkHome();
@@ -1007,7 +1009,7 @@ test('filtered lowest selection excludes unplayed items, respects ties and restr
  nodes.get('free-quality').value='0';nodes.get('free-lowest').handlers.click();
  assert.equal(run('freeSelection.size'),12);
  assert.equal(run('freeSelection.has(catalogue[0].id)'),false);
- nodes.get('free-next').handlers.click();nodes.get('learning-settings').handlers.click();nodes.get('practice-start').handlers.click();
+ nodes.get('free-next').handlers.click();nodes.get('practice-start').handlers.click();
  assert.equal(run('scheduler.items.length'),12);
  assert.ok(run('scheduler.items.every(i=>freeSelection.has(i.id)&&i.q===0)'));
 });
