@@ -6,7 +6,7 @@ export class Scheduler{
   this.items=stage.items??trainingItems(stage);
   this.history=new Map(this.items.map(item=>[item.id,history?historyStats(history[item.id]).weakness:0]));
   this.levels=new Map();
-  this.positions=new Map(this.items.map(item=>[item.id,positions(item.pc,item.q,item.inv)]));
+  this.positions=new Map(this.items.map(item=>[item.id,stage.roots?.get(item.id)??positions(item.pc,item.q,item.inv)]));
   this.rng=rng;this.slots=[];this.bag=[];this.rootBags=new Map();this.lastSeen=new Map();this.index=0;this.lastRoot=null;
  }
  record(id,score){

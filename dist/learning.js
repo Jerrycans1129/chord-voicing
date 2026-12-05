@@ -1,42 +1,58 @@
-import {qualities} from './theory.js';
-export class ChordRecognizer {
- constructor(q){this.q=q;this.reset();}
- reset(){this.candidates=Array.from({length:12},(_,pc)=>({pc,tones:new Set(qualities[this.q].intervals.map(n=>(n+pc)%12)),hits:new Set(),bass:Infinity}));}
- attack(note,held=[],preferred=0,rng=Math.random){
-  const matches=[];
-  for(const c of this.candidates){
-   if(!c.tones.has(note%12)){c.hits.clear();c.bass=Infinity;continue;}
-   c.hits.add(note%12);c.bass=Math.min(c.bass,note);
-   if(c.hits.size===c.tones.size&&!held.some(n=>!c.tones.has(n%12)))matches.push(c);
-  }
-  if(!matches.length)return null;
-  const c=matches.find(c=>c.pc===preferred)??matches[Math.floor(rng()*matches.length)];
-  const inv=qualities[this.q].intervals.findIndex(n=>(c.pc+n)%12===c.bass%12);
-  const result={pc:c.pc,inv};this.reset();return result;
- }
-}
+import {positions,qualities,shuffle} from './theory.js';
+import {prepareAttempt,targetForNote} from './judgment.js';
 
-// Each quality keeps its own progress so a triad can grow into a seventh chord.
-export class LevelRecognizer {
- constructor(kinds){this.recognizers=kinds.map(q=>new ChordRecognizer(q));}
- reset(){this.pending=null;for(const recognizer of this.recognizers)recognizer.reset();}
- attack(note,held,pc,preferredQuality){
-  const matches=[];
-  const heldPitches=new Set(held.map(n=>n%12));
-  for(const recognizer of this.recognizers){
-   // Shared notes can stay down while a player changes just one chord tone.
-   for(const candidate of recognizer.candidates){
-    if(candidate.tones.size!==heldPitches.size||!held.every(n=>candidate.tones.has(n%12)))continue;
-    candidate.hits=new Set(heldPitches);candidate.bass=Math.min(...held);
-   }
-   const match=recognizer.attack(note,held,pc);
-   if(match)matches.push({...match,q:recognizer.q});
+// Previewable names and playable labels can differ, for example in 白加黑.
+// Keep the actual MIDI notes of an arpeggio until its candidate completes.
+export class LearningRecognizer {
+ constructor(preview,pool){
+  const groups=new Map();
+  const key=item=>item.pc+':'+item.q;
+  for(const item of preview){
+   if(groups.has(key(item)))continue;
+   const intervals=qualities[item.q]?.intervals??[0];
+   groups.set(key(item),{pc:item.pc,q:item.q,tones:intervals.map(n=>(item.pc+n)%12),hits:new Set(),labels:[]});
   }
-  const completeInHand=match=>qualities[match.q].intervals.length===heldPitches.size;
-  matches.sort((a,b)=>Number(completeInHand(b))-Number(completeInHand(a))
-   ||qualities[b.q].intervals.length-qualities[a.q].intervals.length
-   ||Number(b.q===preferredQuality)-Number(a.q===preferredQuality)
-   ||Number(b.pc===pc)-Number(a.pc===pc));
+  for(const item of pool){
+   const group=groups.get(key(item));
+   if(!group)continue;
+   for(const root of positions(item.pc,item.q,item.inv)){
+    group.labels.push(prepareAttempt({...item,root}));
+   }
+  }
+  this.candidates=[...groups.values()];
+  this.mixed=new Set(preview.map(item=>item.q)).size>1;
+  this.reset();
+ }
+ reset(){
+  this.pending=null;
+  for(const candidate of this.candidates)candidate.hits.clear();
+ }
+ match(held,note,preferred){
+  const matches=[];
+  for(const candidate of this.candidates){
+   const {tones,hits,pc,q}=candidate;
+   if(note!==undefined){
+    if(!tones.includes(note%12)){hits.clear();continue;}
+    hits.add(note);
+   }
+   if(held.some(n=>!tones.includes(n%12)))continue;
+   const inHand=tones.every(t=>held.some(n=>n%12===t));
+   const played=inHand?held:[...hits,...held];
+   if(!inHand&&(note===undefined||!tones.every(t=>played.some(n=>n%12===t))))continue;
+   const tags=candidate.labels.filter(card=>{
+    const targets=new Set(played.map(n=>targetForNote(card,n)));
+    return !targets.has(undefined)&&targets.size===card.targets.length;
+   });
+   matches.push({pc,q,inv:tags[0]?.inv??tones.indexOf(Math.min(...played)%12),tags,inHand,size:tones.length});
+  }
+  if(note!==undefined&&matches.length){
+   const finished=new Set(matches.map(match=>match.q));
+   for(const candidate of this.candidates)if(finished.has(candidate.q))candidate.hits.clear();
+  }
+  shuffle(matches).sort((a,b)=>Number(!!b.tags.length)-Number(!!a.tags.length)
+   ||Number(b.inHand)-Number(a.inHand)||b.size-a.size
+   ||Number(b.q===preferred.q)-Number(a.q===preferred.q)
+   ||Number(b.pc===preferred.pc)-Number(a.pc===preferred.pc));
   return matches[0]??null;
  }
 }

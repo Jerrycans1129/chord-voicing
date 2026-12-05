@@ -56,20 +56,19 @@ const shapes=[
  shape('b','B和B♭',[[11,0],[11,1],[10,0],[10,1]],allPositions)
 ];
 export const curriculum=[
- {learn:[{...noteMix,id:'learn-notes',name:'单音',comprehensive:false}],train:[...noteChildren,noteMix]},
- {learn:coreTriads.map(chordNode),train:[...shapes,mixedLevel(2,'核心三和弦',coreTriads)]},
- {learn:coreSevenths.map(chordNode),train:[mixedLevel(3,'核心七和弦',coreSevenths)]},
- {learn:colors.map(chordNode),train:[mixedLevel(4,'色彩和弦',colors)]},
- {learn:[],train:[mixedLevel(5,'核心和弦综合',core),mixedLevel(6,'基础和弦综合',[...core,...colors])]},
- {learn:[11,12,13,14,15,16,17,18,19].map(chordNode),train:[]}
+ {learn:[{...noteMix,id:'learn-notes',name:'单音',comprehensive:false}],train:noteChildren,challenge:[noteMix]},
+ {learn:coreTriads.map(chordNode),train:shapes,challenge:[mixedLevel(2,'核心三和弦',coreTriads)]},
+ {learn:coreSevenths.map(chordNode),train:[],challenge:[mixedLevel(3,'核心七和弦',coreSevenths)]},
+ {learn:colors.map(chordNode),train:[],challenge:[mixedLevel(4,'色彩和弦',colors)]},
+ {learn:[],train:[],challenge:[mixedLevel(5,'核心和弦综合',core),mixedLevel(6,'基础和弦综合',[...core,...colors])]},
+ {learn:[11,12,13,14,15,16,17,18,19].map(chordNode),train:[],challenge:[]}
 ];
-export const stages=curriculum.flatMap(({learn,train})=>[
- ...learn.map(node=>Object.assign(node,{route:'learn'})),
- ...train.map(node=>Object.assign(node,{route:'train'}))
-]);
-export function currentProgress(results){
- const index=stages.findIndex(node=>node.route==='train'&&results[node.id]?.best.stars!==3);
- return index<0?stages.findLastIndex(node=>node.route==='train'):index;
+export const routes=['learn','train','challenge'];
+export const stages=curriculum.flatMap(phase=>routes.flatMap(route=>phase[route].map(node=>Object.assign(node,{route}))));
+export function currentProgress(results,completed={}){
+ const index=stages.findIndex(node=>node.route==='train'&&!completed[node.id] ||
+  node.route==='challenge'&&results[node.id]?.best.stars!==3);
+ return index<0?stages.findLastIndex(node=>node.route==='challenge'):index;
 }
 // inv rotates the sorted, close-position pitch classes; root remains the anchor.
 export function notes(root,q,inv){const intervals=qualities[q].intervals;return inv===0?intervals.map(n=>root+n):intervals.slice(inv).map(n=>root+n-12).concat(intervals.slice(0,inv).map(n=>root+n));}

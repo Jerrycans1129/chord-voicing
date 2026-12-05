@@ -218,7 +218,7 @@ test('disconnect blocks every resume entry until a device reconnects',async()=>{
 test('startup recommends only a training node without selecting either route',()=>{
  const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(){}}});
  assert.equal(run('stages[stageIndex].id'),'notes-two');
- for(const id of ['learn-action','practice-action'])assert.equal(nodes.get(id).disabled,true);
+ for(const id of ['learn-action','practice-action','challenge-action'])assert.equal(nodes.get(id).disabled,true);
  run("selectNode('quality-8');startLearning();startMode('challenge')");
  assert.equal(run('started'),false);assert.equal(nodes.get('overlay-action').hidden,true);
  assert.equal(nodes.get('learn-action').disabled,false);
@@ -265,7 +265,7 @@ test('training header names stages and tracks active time through pause, resume 
 test('practice previews every node before setup and timed play',()=>{
  for(const id of ['notes-two','notes-all','quality-0','quality-11','level-2','level-6-v2']){
   const {run,nodes}=session();run(`selectNode('${id}')`);
-  nodes.get(id.startsWith('quality')?'learn-action':'practice-action').handlers.click({stopPropagation(){}});
+  nodes.get({learn:'learn-action',train:'practice-action',challenge:'challenge-action'}[run('selectedRoute')]).handlers.click({stopPropagation(){}});
   assert.equal(run('learningActive'),true);assert.equal(run('started'),false);
   nodes.get('learning-settings').handlers.click();
   assert.equal(nodes.get('settings-dialog').open,true);
@@ -381,9 +381,9 @@ test('full ten minutes with correct MIDI answers finishes and awards three stars
 });
 test('a partial window leaves history untouched and preserves the best rating',()=>{
  const writes=new Map();const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(k,v){writes.set(k,v);}}});
- run('practiceSettings.metronomeOn=false');
+ run("selectNode('notes-all');practiceSettings.metronomeOn=false");
  run('play();now=5500;for(const n of cards[0].targets)judgeMidi(n);pause();complete()');
- assert.deepEqual([...writes.keys()],[run('recordsVersionKey'),run("recordKey('stars')")]);const saved=JSON.parse(writes.get(run("recordKey('stars')")));
+ assert.deepEqual([...writes.keys()],[run('recordsVersionKey'),run("recordKey('level-stars')")]);const saved=JSON.parse(writes.get(run("recordKey('level-stars')")));
  assert.ok(Object.values(saved).every(x=>typeof x==='number'));
  const restored=session({localStorage:{getItem(k){return writes.get(k);},setItem(){}}});
  assert.equal(restored.run('bpm'),90);assert.equal(restored.run('typeof timingRuns'),'undefined');
@@ -518,8 +518,8 @@ test('learning replaces free play, works without MIDI and keeps answers after re
  assert.equal(nodes.get('instrument').dataset.midiFeedback,'true');
  for(const n of [51,55,58,60]){send([0x90,n,100]);send([0x80,n,0]);}
  assert.equal(run('learningState.pc'),0);assert.equal(run('learningState.inv'),1);
- assert.deepEqual(Array.from(run('[...answerDots].filter(([,d])=>!d.hidden).map(([n])=>n)')),[48,51,55,58,60,63,67,70,72,75,79,82,84]);
- assert.equal(run('answerDots.get(84).dataset.root'),'true');
+ assert.deepEqual(Array.from(run('[...answerDots].filter(([,d])=>!d.hidden).map(([n])=>n)')),[51,55,58,60]);
+ assert.equal(run('answerDots.get(60).dataset.root'),'true');
  send([0x90,61,100]);assert.equal(run('midiKeys.get(61).dataset.midiPressed'),'true');
  assert.equal(run('learningState.inv'),1);
  run('now=3600000;render(now)');assert.equal(run('learningState.inv'),1);
@@ -758,7 +758,7 @@ test('a skip counts in the summary only, even after a frozen retry',()=>{
 test('unplayed notes and incomplete chords turn red at the end of beat one when still incomplete',()=>{
  for(const mode of ['challenge','practice'])for(const kind of ['note','silent-chord','partial-chord'])for(const tempo of [90,137,180]){
   const {run}=session();
-  if(kind==='note')run("selectNode('notes-two')");
+  if(kind==='note')run("selectNode('notes-all')");
   run(`startMode('${mode}');bpm=${tempo};const first=mode==='practice'?1:2;now=first*240000/bpm;render(now)`);
   if(kind==='partial-chord')run('judgeMidi(cards[0].targets[0])');
   run('now=(first+.25)*240000/bpm-1;render(now)');
@@ -851,9 +851,9 @@ test('visual count-in hides on pause and exit, resumes with four fresh beats and
 
 
 test('opening cues occupy the last four approach beats and the first input window opens only a thirty-second note before contact',()=>{
- for(const mode of ['practice','challenge'])for(const stage of ['notes-two','notes-all','major-root'])for(const tempo of mode==='practice'?[40,90,180]:[120]){
+ for(const mode of ['practice','challenge'])for(const stage of (mode==='practice'?['notes-two','notes-all','triads-root']:['notes-all','level-2']))for(const tempo of mode==='practice'?[40,90,180]:[120]){
   const {run,nodes}=session();
-  if(stage!=='major-root')run(`selectNode('${stage}')`);
+  run(`selectNode('${stage}')`);
   run(`practiceSettings.bpm=${tempo};startMode('${mode}');judgeMidi(cards[0].targets[0]);judgeMidi(1)`);
   assert.equal(run('cards[0].startAt'),undefined);
   assert.equal(run('cards[0].hits.size'),0);assert.equal(run('cards[0].wrong'),false);
@@ -971,7 +971,7 @@ test('four grades and a skip produce different session and historical averages i
  for(const mode of ['practice','challenge']){
   const data=new Map();const localStorage={getItem:key=>data.get(key),setItem:(key,v)=>data.set(key,v)};
   const {run}=session({localStorage});
-  run(`startMode('${mode}');const sample=cards[0];
+  run(`selectNode('notes-all');startMode('${mode}');const sample=cards[0];
    for(const [first,last,attempted] of [[true,true,true],[true,false,true],[false,true,true],[false,false,true],[false,false,false]]){
     const card=prepareAttempt(sample);card.attempted=attempted;card.firstBeatCorrect=first;
     if(last)for(const n of card.targets)applyAttack(card,n);
@@ -989,7 +989,8 @@ test('upgrade and confirmed reset clear records once and preserve custom tips',(
  assert.equal(data.has('voicing-stars'),false);assert.equal(data.has('voicing-history-note:C'),false);
  run("remember('note:C',1);save(recordKey('stars'),{'notes-two':3})");
  const reload=session({localStorage});
- assert.equal(reload.run("stages[stageIndex].id"),'notes-three');
+ assert.equal(reload.run("stages[stageIndex].id"),'notes-two');
+ assert.equal(data.has(run("recordKey('stars')")),false);
  assert.equal(reload.run("historyStats(countsFor('note:C')).total"),1);
  nodes.get('reset-records').handlers.click();nodes.get('reset-cancel').handlers.click();
  assert.equal(run("historyStats(countsFor('note:C')).total"),1);
@@ -1053,8 +1054,8 @@ test('learning title changes the focus pool while MIDI stays on the selected qua
  assert.equal(run('scheduler.items.length'),51);
  assert.ok(run('scheduler.items.every(i=>i.q===1)'));
 });
-test('shape preview accepts every inversion only for listed names and fixes both session pools',async()=>{
- for(const mode of ['practice','challenge']){
+test('shape preview accepts every inversion only for listed names and starts only the focus training pool',async()=>{
+
   const {run,nodes,send}=midiSession();await run('connectMidi()');
   run("selectNode('triads-white');startLearning()");
   const play=notes=>{
@@ -1067,15 +1068,15 @@ test('shape preview accepts every inversion only for listed names and fixes both
   assert.equal(roots.length,17);
   assert.deepEqual(nodes.get('learning-chords').children.filter(b=>!b.disabled).map(b=>b.textContent),['D','E','A']);
   play([62,65,69]);play([60,64,67]);assert.equal(run('learningState.pc'),2);assert.equal(run('learningState.q'),0);
-  assert.equal(nodes.get('overlay-action').hidden,false);
-  run(`startMode('${mode}')`);
+  assert.equal(nodes.get('overlay-action').hidden,true);
+  run("startMode('challenge')");assert.equal(run('started'),false);
+  run("startMode('practice')");
   assert.equal(run('scheduler.items.length'),12);assert.ok(run('scheduler.items.every(i=>i.inv!==0)'));
- }
 });
 
 test('training scope lists every playable spelling with its actual inversions',()=>{
  const {run,nodes}=session();
- for(const stage of theory.stages.filter(s=>s.route==='train')){
+ for(const stage of theory.stages.filter(s=>s.route!=='learn')){
   run(`selectNode('${stage.id}');startLearning()`);
   nodes.get('scope-action').handlers.click();
   const notes=stage.kind==='note',actual=[];
@@ -1116,7 +1117,8 @@ test('a frozen final question survives zero, idle pause and replay, then ends wi
  run('now+=500;render(now)');assert.equal(nodes.get('practice-count-in').textContent,'训练结束');
  run('now+=1000;render(now)');assert.equal(nodes.get('practice-summary').hidden,false);
  run('for(const n of cards[0].targets)judgeMidi(n)');
- assert.equal(nodes.get('summary-items').children[1].dataset.hit,'true');
+ assert.equal(run('summary.index'),0);assert.equal(run('reviewRecognizer'),null);
+ assert.equal(nodes.get('summary-sequence').children.length,1);
  nodes.get('summary-retry').handlers.click({stopPropagation(){}});
  assert.equal(run('running&&sessionSeconds===0&&bpm===120'),true);
 });
@@ -1147,4 +1149,135 @@ test('paused arpeggios clear when the last physical octave is released or discon
  send([144,67,100]);assert.equal(cue.textContent,'C');assert.equal(cue.hidden,false);
  send([145,79,100]);send([176,123,0]);assert.equal(cue.hidden,false);
  input.state='disconnected';access.onstatechange();assert.equal(cue.hidden,true);
+});
+
+test('learning keeps the most recent hit, distinguishes exact tags, and lets manual selection replace them',async()=>{
+ const {run,nodes,send}=midiSession();await run('connectMidi()');
+ run("selectNode('quality-0');startLearning()");
+ const down=n=>send([144,n,100]),up=n=>send([128,n,0]);
+ const dots=()=>Array.from(run('[...answerDots].filter(([,dot])=>!dot.hidden).map(([note])=>note)'));
+ const tags=()=>Array.from(run('learningState.tags.map(tag=>[tag.root,tag.inv].join())'));
+ assert.equal(run('learningState.active'),false);
+ for(const n of [60,64,67])down(n);
+ assert.deepEqual(tags(),['60,0']);assert.deepEqual(dots(),[60,64,67]);
+ down(66);assert.deepEqual(tags(),['60,0']);up(66);
+ down(76);assert.deepEqual(tags(),[]);assert.equal(run('learningState.pc'),0);
+ assert.ok(dots().includes(48));
+ up(76);run('now+=60;render(now)');assert.deepEqual(tags(),['60,0']);
+ for(const n of [60,64,67])up(n);
+ run('now+=60;render(now)');assert.deepEqual(tags(),['60,0']);
+ nodes.get('learning-chords').children.find(b=>b.dataset.pc==='2').handlers.click();
+ assert.equal(run('learningState.pc'),2);assert.deepEqual(tags(),[]);
+ for(const n of [64,67,72]){down(n);up(n);}
+ assert.deepEqual(tags(),['72,1']);assert.deepEqual(dots(),[64,67,72]);
+});
+
+test('releasing a seventh can select a triad, but a single rolled hand lift retains the seventh',async()=>{
+ const {run,send}=midiSession();await run('connectMidi()');
+ run("selectNode('level-5-v2');startLearning()");
+ const down=n=>send([144,n,100]),up=n=>send([128,n,0]);
+ [60,64,67,71].forEach(down);run('now+=60;render(now)');
+ assert.equal(run('learningState.q'),6);
+ [71,67,64,60].forEach(up);run('now+=60;render(now)');
+ assert.equal(run('learningState.q'),6);
+ [60,64,67,71].forEach(down);run('now+=60;render(now)');
+ up(71);run('now+=60;render(now)');assert.equal(run('learningState.q'),0);
+});
+
+test('only full on-node sessions advance progress, including a scoreless completion',()=>{
+ const data=new Map(),localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ const {run}=session({localStorage});
+ const finish=(seconds,total,points)=>run(`selectNode('notes-two');startMode('practice');sessionSeconds=${seconds};run.total=${total};run.correct=${points};complete();returnToProgress()`);
+ finish(1799,10,6);assert.equal(run('stages[stageIndex].id'),'notes-two');
+ for(const [points,grade] of [[0,'red'],[5.975,'red'],[6,'yellow'],[7.975,'yellow'],[8,'green'],[10,'green']]){
+  finish(1800,10,points);
+  assert.equal(run("stageButtons.get('notes-two').dataset.grade"),grade);
+  assert.equal(run('stages[stageIndex].id'),'notes-three');
+ }
+ finish(1800,0,0);
+ const reload=session({localStorage});
+ assert.equal(reload.run('stages[stageIndex].id'),'notes-three');
+ assert.equal(reload.run("stageButtons.get('notes-two').dataset.grade"),'');
+ run("selectNode('notes-three');startMode('practice');sessionSeconds=1799.9;now=200;render(now);pause();complete()");
+ assert.ok(run("completed['notes-three']"));
+});
+
+test('position summaries snap down only after the drag and repeated weak runs return to the full bank',()=>{
+ const {run,nodes}=session();run(`selectNode('learn-notes');startMode('practice');
+  const original=sessionStage,cItem=scheduler.items.find(i=>i.name==='C');
+  function grade(root,first,last){const card=prepareAttempt({...cItem,root});card.attempted=true;card.firstBeatCorrect=first;
+   if(last)applyAttack(card,root);settleCard(card);}
+  grade(48,true,true);grade(60,false,true);grade(72,false,false);
+  for(let i=0;i<5;i++)grade(84,i!==0,i!==0);
+  complete();`);
+ assert.deepEqual(Array.from(run('summary.rows.map(r=>r.item.root)')),[72,60,84,48]);
+ assert.equal(nodes.get('summary-average').textContent,'总体正确率68.8%');
+ assert.equal(run('answerDots.get(72).hidden'),false);
+ const surface=nodes.get('summary-items');
+ surface.handlers.pointerdown({pointerId:1,isPrimary:true,button:0,clientY:30});
+ surface.handlers.pointermove({pointerId:1,clientY:48});
+ assert.equal(run('summary.offset'),18);assert.equal(run('summary.index'),null);
+ assert.ok(run('[...answerDots.values()].every(dot=>dot.hidden)'));
+ surface.handlers.pointerup({type:'pointerup',pointerId:1,clientY:48});
+ run('now+=60;render(now)');assert.ok(run('summary.offset>18&&summary.index===null'));
+ run('now+=100;render(now)');assert.equal(run('summary.index'),1);assert.equal(run('answerDots.get(60).hidden'),false);
+ const click=id=>nodes.get(id).handlers.click({stopPropagation(){}});
+ click('summary-weak');
+ assert.deepEqual(new Set(Array.from(run('Array.from({length:30},()=>scheduler.next().root)'))),new Set([60,72]));
+ assert.equal(run('scheduler.items.length'),1);assert.equal(run('cards[0].recorded'),undefined);
+ run('grade(72,false,true);complete()');click('summary-weak');
+ assert.ok(run('Array.from({length:10},()=>scheduler.next()).every(i=>i.root===72)'));
+ run('grade(72,true,true);complete()');
+ assert.equal(nodes.get('summary-weak').disabled,true);
+ click('summary-retry');assert.ok(run('sessionStage===original&&scheduler.items.length===17'));
+});
+
+test('a deliberate upward swipe reviews one passed tag and resumes it once, including after the deadline',()=>{
+ for(const draining of [false,true]){
+  const {run,nodes,documentHandlers}=session();
+  run("selectNode('notes-all');practiceSettings.bpm=120;startMode('practice');now=2000;render(now);for(const n of cards[0].targets)judgeMidi(n);now=4100;render(now);const oldGrade=run.correct;const oldHistory=countsFor(cards[0].id).join()");
+  if(draining)run('sessionSeconds=PRACTICE_SECONDS-.05;now+=150;render(now)');
+  run('pause();now+=260;render(now)');
+  const area=nodes.get('instrument').handlers;
+  function swipe(dx,dy){
+   const start={isPrimary:true,button:0,target:{closest(){return null;}},pointerId:3,clientX:100,clientY:100};
+   const end={...start,clientX:100+dx,clientY:100+dy};
+   area.pointerdown(start);area.pointermove(end);area.pointerup(end);
+   documentHandlers.click({detail:1,target:start.target});
+  }
+  for(const [dx,dy] of [[0,-13],[30,-36],[0,45]]){
+   swipe(dx,dy);assert.equal(run('practicePaused&&practiceReplayIndex()===1'),true);
+  }
+  swipe(2,-40);run('now+=200;render(now)');
+  assert.equal(run('practiceReplayIndex()'),0);
+  assert.equal(run('elements[0].hidden'),false);
+  assert.equal(run('elements[1].dataset.pauseFade'),'true');
+  assert.ok(run('cards[0].targets.every(n=>!answerDots.get(n).hidden)'));
+  swipe(0,-65);swipe(0,55);assert.equal(run('practiceReplayIndex()'),0);
+  swipe(2,-4);assert.equal(run('practiceCountIn.targetIndex'),0);
+  run('now+=2000;render(now)');
+  if(draining){
+   // Missing the replayed B still allows a correction and the already admitted A.
+   run('now+=2000;render(now);for(const n of cards[0].targets)judgeMidi(n);now+=2000;render(now)');
+   assert.equal(run('finished'),false);assert.equal(run('cards.length'),2);
+  }else run('for(const n of cards[0].targets)judgeMidi(n);now+=2000;render(now)');
+  run('for(const n of cards[1].targets)judgeMidi(n);now+=2000;render(now)');
+  assert.equal(run('run.total'),1);assert.equal(run('run.correct'),run('oldGrade'));
+  assert.equal(run('countsFor(cards[0].id).join()'),run('oldHistory'));
+  assert.equal(run('finished'),draining);
+ }
+});
+
+test('the final metronome beat rings without ever scheduling the following downbeat',()=>{
+ for(const bpm of [40,90,120,180]){
+  const {run,audio,events}=audioFixture();
+  const bar=240000/bpm;
+  run(`PRACTICE_SECONDS=${bar*1.85/1000};practiceSettings.bpm=${bpm};startMode('practice')`);
+  for(let ms=0;ms<=bar*2+17;ms+=17){
+   audio.currentTime=ms/1000;run(`now=${ms};render(now)`);
+   if(ms>=bar&&ms<bar+17)run('for(const n of cards[0].targets)judgeMidi(n)');
+  }
+  assert.equal(run('finished'),true);
+  assert.deepEqual(events.slice(-4).map(e=>e.oscillator.scheduledBeat),[8,9,10,11]);
+ }
 });

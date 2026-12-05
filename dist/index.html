@@ -4,10 +4,10 @@
 <div id="lanes"></div><div id="training-header" hidden><span id="training-name"></span><span id="training-time">00:00</span></div><div id="falling"></div>
 <section id="overlay" aria-label="训练主页">
 <header class="app-heading"><h1>VOICING <span>和弦转位训练</span></h1><span id="version"></span><button id="load-update" class="secondary" type="button" hidden>载入新版</button></header>
-<div class="home-content"><nav id="route" aria-label="学习和训练路线">
+<div class="home-content"><nav id="route" aria-label="学习、训练与闯关路线">
 
-<div class="route-actions"><button id="learn-action" class="secondary" disabled>学习</button><button id="practice-action" class="secondary" disabled>训练</button></div>
-<div id="route-surface" aria-label="学习和训练节点"></div></nav></div>
+<div class="route-actions"><button id="learn-action" class="secondary" disabled>学习</button><button id="practice-action" class="secondary" disabled>训练</button><button id="challenge-action" class="secondary" disabled>闯关</button></div>
+<div id="route-surface" aria-label="学习、训练与闯关节点"></div></nav></div>
 </section>
 <section id="learning" hidden aria-label="和弦学习">
 <header class="learning-header"><button id="scope-action" class="learning-back" hidden>范围说明</button><button id="learning-settings" class="learning-back">30分钟专注训练</button><button id="overlay-action" class="learning-back" hidden>闯关</button><button id="learning-back" class="learning-back">退出</button><button id="learning-system" class="secondary" aria-label="系统设置，MIDI 未连接" title="系统设置">⚙</button></header>
@@ -19,7 +19,11 @@
 <button id="settings-toggle" class="secondary" aria-label="系统设置，MIDI 未连接" title="系统设置">⚙</button>
 <div id="practice-count-in" hidden aria-live="off" aria-label="预备拍"></div>
 <nav id="practice-tools" hidden aria-label="暂停操作"><button id="paused-settings" class="secondary">训练设置</button><button id="paused-exit" class="secondary">退出</button></nav>
-<section id="practice-summary" hidden aria-label="训练统计"><p id="summary-tip"></p><div id="summary-items" tabindex="0" aria-label="本次正确率明细"></div><div class="summary-actions"><button id="summary-retry" class="primary">重新训练</button><button id="summary-home" class="secondary">退出</button></div></section>
+<section id="practice-summary" hidden aria-label="训练统计">
+<div id="summary-message" class="summary-message"><p id="summary-average"></p><p id="summary-tip"></p></div>
+<div id="summary-items" tabindex="0" aria-label="本次正确率明细，可上下滑动或使用方向键"><div id="summary-sequence"></div></div>
+<div class="summary-actions"><button id="summary-home" class="secondary">退出</button><button id="summary-retry" class="secondary">全部重新训练</button><button id="summary-weak" class="secondary">低正确率重新训练</button></div>
+</section>
 <div id="performance-frost" aria-hidden="true"></div><div id="pause-screen" hidden role="dialog" aria-modal="true" aria-label="已暂停"><button id="pause-resume" class="primary">继续</button><button id="pause-exit" class="secondary">退出</button></div><div id="strike"></div><div id="keyboard" aria-label="无音名标记的钢琴参照键盘"></div><div id="keyboard-frost" aria-hidden="true" hidden></div>
 </section></main>
 <dialog id="settings-dialog" aria-labelledby="settings-title">

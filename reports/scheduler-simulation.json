@@ -1,6 +1,6 @@
 {
   "assertions": "passed",
-  "totalGenerated": 2940000,
+  "totalGenerated": 2460000,
   "runs": [
     {
       "stage": "learn-notes",
@@ -12,13 +12,6 @@
     {
       "stage": "notes-two",
       "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5997
-    },
-    {
-      "stage": "notes-two",
-      "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -26,23 +19,9 @@
     {
       "stage": "notes-three",
       "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "notes-three",
-      "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "notes-black",
-      "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "notes-black",
@@ -82,23 +61,9 @@
     {
       "stage": "triads-uniform",
       "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-uniform",
-      "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-root",
-      "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-root",
@@ -110,13 +75,6 @@
     {
       "stage": "triads-white",
       "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-white",
-      "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -124,23 +82,9 @@
     {
       "stage": "triads-black",
       "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-black",
-      "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-b",
-      "seed": 42,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-b",
@@ -355,13 +299,6 @@
     {
       "stage": "notes-two",
       "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5995
-    },
-    {
-      "stage": "notes-two",
-      "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -369,23 +306,9 @@
     {
       "stage": "notes-three",
       "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "notes-three",
-      "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "notes-black",
-      "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "notes-black",
@@ -425,23 +348,9 @@
     {
       "stage": "triads-uniform",
       "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-uniform",
-      "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-root",
-      "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-root",
@@ -453,13 +362,6 @@
     {
       "stage": "triads-white",
       "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-white",
-      "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -467,23 +369,9 @@
     {
       "stage": "triads-black",
       "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-black",
-      "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-b",
-      "seed": 123456,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-b",
@@ -698,13 +586,6 @@
     {
       "stage": "notes-two",
       "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "notes-two",
-      "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -712,23 +593,9 @@
     {
       "stage": "notes-three",
       "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5996
-    },
-    {
-      "stage": "notes-three",
-      "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "notes-black",
-      "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "notes-black",
@@ -768,23 +635,9 @@
     {
       "stage": "triads-uniform",
       "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-uniform",
-      "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-root",
-      "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-root",
@@ -796,13 +649,6 @@
     {
       "stage": "triads-white",
       "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-white",
-      "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
@@ -810,23 +656,9 @@
     {
       "stage": "triads-black",
       "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
-    },
-    {
-      "stage": "triads-black",
-      "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
-    },
-    {
-      "stage": "triads-b",
-      "seed": 20261101,
-      "mode": "challenge",
-      "cards": 20000,
-      "reviews": 5998
     },
     {
       "stage": "triads-b",

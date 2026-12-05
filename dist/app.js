@@ -1,5 +1,5 @@
-import {ChordRecognizer,LevelRecognizer,PracticeRecognizer} from './learning.js';
-import {stages,names,qualities,curriculum,currentProgress,trainingItems} from './theory.js';
+import {LearningRecognizer,PracticeRecognizer} from './learning.js';
+import {stages,names,qualities,curriculum,routes,currentProgress,trainingItems,shuffle} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
 import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,questionScore,historyStats,grades,normalizeBpm,createRun,calculateScore,cleanResults} from './scoring.js';
@@ -21,7 +21,14 @@ if(!generation){
  try{clearStoredRecords();generation='routes-v1';save(recordsVersionKey,generation);}catch{generation='routes-v1';}
 }
 const recordKey=name=>'voicing-'+generation+'-'+name;
-const results=cleanResults(read(recordKey('stars'),{}),stages.filter(s=>s.route==='train').map(s=>s.id));
+// The old two-route edition awarded stars for hand-shape groups as well as Levels.
+try{localStorage.removeItem(recordKey('stars'));}catch{}
+const results=cleanResults(read(recordKey('level-stars'),{}),stages.filter(s=>s.route==='challenge').map(s=>s.id));
+const completed=Object.create(null);
+for(const stage of stages.filter(s=>s.route==='train')){
+ const record=read(recordKey('practice-'+stage.id),null);
+ if(record&&(record.accuracy===null||Number.isFinite(record.accuracy)&&record.accuracy>=0&&record.accuracy<=1))completed[stage.id]=record;
+}
 const catalogue=stages.filter(stage=>stage.kind==='quality').flatMap(stage=>trainingItems(stage).sort((a,b)=>a.pc-b.pc||names[a.pc].indexOf(a.name)-names[b.pc].indexOf(b.name)||a.inv-b.inv));
 const history=Object.create(null);
 const defaultTips=[
@@ -37,7 +44,7 @@ const defaultTips=[
 ];
 const storedTips=read('voicing-tips',defaultTips);
 let tips=Array.isArray(storedTips)?storedTips.filter(t=>typeof t==='string'&&t.trim()):defaultTips;
-let selection=null,sessionStage=null;
+let selection=null,sessionStage=null,practiceSource=null;
 const freeSelection=new Set();
 const inversionNames=['原位','第一转位','第二转位','第三转位'];
 function countsFor(id){
@@ -50,7 +57,7 @@ function remember(id,score){
  if(globalThis.navigator?.locks)void navigator.locks.request('voicing-history-'+id,update);
  else update();
 }
-let stageIndex=currentProgress(results);
+let stageIndex=currentProgress(results,completed);
 let selectedRoute=null;
 let scheduler,settled=0,run=createRun();
 let mode='challenge';
@@ -100,7 +107,7 @@ function updateKeyboardBlur(){
  const scene=mode==='practice'&&started;
  $('instrument').dataset.practiceScene=String(scene);
  $('instrument').dataset.keysUp=String(practicePaused||(scene&&finished&&endingAt===null));
- $('instrument').dataset.midiFeedback=String(learningActive||mode!=='practice'||!!reviewRecognizer);
+ $('instrument').dataset.midiFeedback=String(learningActive||mode!=='practice'||practicePaused||(scene&&finished));
  $('instrument').dataset.performance=String(!learningActive&&started&&(!finished||scene));
  $('instrument').dataset.challenge=String(mode==='challenge'&&started&&!finished);
  $('instrument').dataset.paused=String(started&&!finished&&!running);
@@ -147,7 +154,11 @@ function scheduleMetronome(){
  const recovery=practiceCountIn?.beats;
  // The count-in advances audio while the falling labels remain stationary.
  const audioProgress=elapsed+audioBarOffset+(recovery??0)/4;
- const audioStop=recovery===undefined?stopProgress(cards,mode)+audioBarOffset:elapsed+audioBarOffset+1;
+ let stop=stopProgress(cards,mode);
+ // Audio is scheduled ahead of rendering. Exclude the next bar's downbeat as
+ // soon as the final card is known, including the approach to the deadline.
+ if(mode==='practice'&&!canReachLine(lastContact+1))stop=Math.min(stop,lastContact+3);
+ const audioStop=recovery===undefined?stop+audioBarOffset:elapsed+audioBarOffset+1;
  const schedule=metronomeBeats(audioProgress,bpm,nextAudioBeat??Math.max(Math.ceil(audioProgress*4-EPSILON),lastAudioBeat+1),audioStop);
  nextAudioBeat=schedule.nextBeat;
  for(const {beat,delay,accent} of schedule.events){
@@ -223,43 +234,43 @@ function receiveMidi(id,event){
  let keys=channels.get(channel);if(!keys){keys=new Set();channels.set(channel,keys);}
  let pedals=midiPedals.get(id);if(!pedals){pedals=new Map();midiPedals.set(id,pedals);}
  let pedal=pedals.get(channel);if(!pedal){pedal={down:false,notes:new Set()};pedals.set(channel,pedal);}
- if(command===0x90&&velocity>0){const fresh=!keys.has(note);keys.add(note);pedal.notes.delete(note);if(fresh){ignoredAttacks.get(keys)?.delete(note);judgeMidi(note,id);}}
+ const heldBefore=keys.size;
+ const learningKeys=learningActive&&!learningDialogOpen()?new Set(heldForRecognition()):null;
+ if(command===0x90&&velocity>0){
+  const fresh=!keys.has(note);keys.add(note);pedal.notes.delete(note);
+  if(fresh){
+   ignoredAttacks.get(keys)?.delete(note);
+   if(!learningKeys?.has(note))judgeMidi(note,id);
+  }
+ }
  else if(command===0x80||command===0x90){if(keys.delete(note)&&pedal.down)pedal.notes.add(note);}
  else if(note===64){pedal.down=velocity>=64;if(!pedal.down)pedal.notes.clear();}
  else if(note===121){pedal.down=false;pedal.notes.clear();}
  else if(note===120){keys.clear();pedal.notes.clear();}
  else if(note===123||(note>=124&&note<=127)){if(pedal.down)for(const key of keys)pedal.notes.add(key);keys.clear();}
  else return;
+ if(learningKeys&&keys.size<heldBefore){
+  const remaining=new Set(heldForRecognition());
+  if(remaining.size<learningKeys.size)recognizeLearning();
+ }
  paintMidi();
 }
 function judgeMidi(note,deviceId){
  if(reviewRecognizer){
-  if(practicePaused)reviewMatches=reviewMatches.filter(item=>includesReviewTone(item,note));
+  reviewMatches=reviewMatches.filter(item=>includesReviewTone(item,note));
   if(learningDialogOpen())return;
   const held=heldForRecognition();
   const matches=reviewRecognizer.attack(note,held);
-  if(practicePaused){
-   if(matches.length){
-    const current=cards[practiceReplayIndex()]?.id;
-    reviewMatches=matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current));
-   }
-   paintScene();
-  }else if(matches.length){
-   const ids=new Set(matches.map(item=>item.id));
-   for(const tile of $('summary-items').children)tile.dataset.hit=String(ids.has(tile.dataset.id));
+  if(matches.length){
+   const current=cards[practiceReplayIndex()]?.id;
+   reviewMatches=matches.sort((a,b)=>Number(b.id===current)-Number(a.id===current));
   }
+  paintScene();
   return;
  }
  if(learningActive){
   if(learningDialogOpen())return;
-  const held=heldForRecognition();
-  if(recognizer instanceof LevelRecognizer){
-   const match=recognizer.attack(note,held,learningState.pc,learningState.q);
-   // Let closely spaced MIDI attacks settle before displaying a partial chord.
-   recognizer.pending=match?{match,after:performance.now()+55}:null;
-  }else{
-   showLearningMatch(recognizer?recognizer.attack(note,held,learningState.pc):{pc:note%12,inv:0});
-  }
+  recognizeLearning(note);
   return;
  }
  if(!running)return;
@@ -277,8 +288,9 @@ function judgeMidi(note,deviceId){
    const corrected=applyPracticeInput(cards,elapsed,sessionSeconds,note,held);
    if(corrected){
     // A correction needs four full preparation beats before the next contact.
-    if(draining||sessionSeconds+240/bpm>=PRACTICE_SECONDS-EPSILON){
-     queueClosed=true;trimTail(cards.indexOf(corrected)+1);
+    const index=cards.indexOf(corrected);
+    if(index>=lastContact&&(draining||sessionSeconds+240/bpm>=PRACTICE_SECONDS-EPSILON)){
+     queueClosed=true;trimTail(index+1);
      corrected.practicePassed=true;
      if(draining)complete(true);
     }else startPracticeCountIn(corrected);
@@ -343,7 +355,7 @@ function setStars(element,value){
 const surface=$('route-surface');
 for(const phase of curriculum){
  const group=document.createElement('div');group.className='route-phase';
- for(const route of ['learn','train']){
+ for(const route of routes){
   const row=document.createElement('div');row.className='phase-row '+route;
   for(const stage of phase[route]){
    const button=document.createElement('button');button.type='button';button.className='route-node';
@@ -351,7 +363,7 @@ for(const phase of curriculum){
    const dot=document.createElement('span');dot.className='route-dot';
    const label=document.createElement('span');label.className='route-name';label.textContent=stage.name;
    dot.append(label);button.append(dot);
-   if(route==='train'){const stars=document.createElement('span');stars.className='stars';button.append(stars);}
+   if(route==='challenge'){const stars=document.createElement('span');stars.className='stars';button.append(stars);}
    button.addEventListener('click',()=>selectNode(stage.id));
    stageButtons.set(stage.id,button);row.append(button);
   }
@@ -360,26 +372,34 @@ for(const phase of curriculum){
  surface.append(group);
 }
 function updateRoute(){
- const recommended=stages[currentProgress(results)];
+ const recommended=stages[currentProgress(results,completed)];
  for(const stage of stages){
   const button=stageButtons.get(stage.id);
   button.setAttribute('aria-current',selectedRoute&&stage===stages[stageIndex]?'step':'false');
   button.dataset.recommended=String(stage===recommended);
-  button.setAttribute('aria-label',stage.name+(stage===recommended?' · 推荐练习':''));
-  if(stage.route==='train')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
+  const record=completed[stage.id],rate=record?.accuracy;
+  button.dataset.grade=Number.isFinite(rate)?(rate<.6?'red':rate<.8?'yellow':'green'):'';
+  const completion=record?' · 已完成'+(Number.isFinite(rate)?' '+percent(rate):''):'';
+  button.setAttribute('aria-label',stage.name+completion+(stage===recommended?' · 推荐练习':''));
+  if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
  }
- for(const [id,route] of [['learn-action','learn'],['practice-action','train']]){
+ for(const [id,route] of [['learn-action','learn'],['practice-action','train'],['challenge-action','challenge']]){
   $(id).disabled=route!==selectedRoute;
   $(id).setAttribute('aria-pressed',String(route===selectedRoute));
  }
 }
 function focusCurrentStage(){stageButtons.get(stages[stageIndex].id).scrollIntoView?.({block:'nearest',inline:'center'});}
+function returnToProgress(){
+ selectedRoute=null;selection=null;sessionStage=null;practiceSource=null;
+ stageIndex=currentProgress(results,completed);
+ reset();focusCurrentStage();
+}
 function selectNode(id){
  if(started&&!finished)return;
  const index=stages.findIndex(stage=>stage.id===id);
  if(index<0)return;
  stageIndex=index;selectedRoute=stages[index].route;
- selection=null;sessionStage=null;mode='challenge';reset();focusCurrentStage();
+ selection=null;sessionStage=null;practiceSource=null;mode='challenge';reset();focusCurrentStage();
 }
 $('version').textContent=`v${VERSION}+${BUILD_REVISION}`;
 // Capture horizontal gestures across the content surface after a real drag.
@@ -496,39 +516,121 @@ function showChallengeResult(result){
  $('result-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
  $('result-dialog').showModal();
 }
+let summary=null;
 function showPracticeSummary(){
  endingAt=null;
- const rows=[...run.items.values()].sort((a,b)=>a.points/a.total-b.points/b.total);
- isolateMidiInput();reviewRecognizer=new PracticeRecognizer(rows.map(row=>row.item));
- const average=document.createElement('div');average.className='summary-item';
- const caption=document.createElement('span');caption.textContent='平均正确率：'+(run.total?percent(run.correct/run.total):'—');average.append(caption);
+ const rows=shuffle([...run.items.values()]).sort((a,b)=>a.points/a.total-b.points/b.total);
+ summary={rows,step:0,offset:0,index:null,motion:null,drag:null,wheelEnd:null};
+ const sequence=$('summary-sequence');
  const tiles=rows.map(({item,points,total})=>{
-  const tile=document.createElement('div');tile.className='summary-item';tile.dataset.id=item.id;
-  const rate=document.createElement('span');rate.textContent=percent(points/total);
-  const label=document.createElement('span');label.className='summary-label';label.append(cardElement(item));
-  tile.setAttribute('aria-label',[item.label,item.kind==='chord'&&!item.freeOctaves?inversionNames[item.inv]:'',rate.textContent].join(' '));
-  tile.append(rate,label);return tile;
+  const tile=cardElement(item),rate=document.createElement('span');
+  tile.style.left=`${centers.get(item.root)*100}%`;
+  tile.style.setProperty('--key-x',centers.get(item.root)*100+'cqw');
+  rate.className='summary-rate';rate.textContent=percent(points/total);tile.append(rate);
+  const position=item.kind==='chord'&&!item.freeOctaves?inversionNames[item.inv]:'';
+  tile.setAttribute('aria-label',item.label+position+'，根音 '+item.name+(Math.floor(item.root/12)-1)+'，正确率 '+rate.textContent);
+  return tile;
  });
- $('summary-items').replaceChildren(average,...tiles);
+ sequence.replaceChildren(...tiles);
+ $('summary-average').textContent='总体正确率'+(run.total?percent(run.correct/run.total):' —');
  $('summary-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
+ $('summary-weak').disabled=!rows.some(row=>row.points/row.total<.8);
  $('practice-summary').hidden=false;
- measureSummary();updateKeyboardBlur();
+ measureSummary();selectSummaryRow(0);updateKeyboardBlur();
 }
 function measureSummary(){
- if($('practice-summary').hidden)return;
- const grid=$('summary-items');
- const labels=grid.querySelectorAll?.('.summary-label');
- if(!labels)return;
- let width=grid.firstElementChild.firstElementChild.getBoundingClientRect().width;
- for(const label of labels){
-  const card=label.firstElementChild.getBoundingClientRect();
-  const halo=label.querySelector('.halo')?.getBoundingClientRect()??card;
-  const left=Math.max(0,card.left-halo.left),right=Math.max(0,halo.right-card.right);
-  label.style.paddingLeft=left+'px';label.style.paddingRight=right+'px';
-  width=Math.max(width,card.width+left+right);
+ if(!summary)return;
+ const sequence=$('summary-sequence'),oldStep=summary.step;
+ const rate=sequence.firstElementChild?.querySelector('.summary-rate');
+ summary.step=36+(rate?.offsetHeight||18)+4;
+ for(let i=0;i<sequence.children.length;i++)sequence.children[i].style.bottom=i*summary.step+'px';
+ if(oldStep&&oldStep!==summary.step){
+  summary.drag=null;summary.motion=null;
+  snapSummaryRow(summary.index??Math.ceil(summary.offset/oldStep),false);
  }
- grid.style.setProperty('--item-width',Math.ceil(width)+'px');
+ const message=$('summary-message'),tip=$('summary-tip');
+ if(!message.clientWidth)return;
+ tip.style.fontSize='';
+ let size=parseFloat(getComputedStyle(tip).fontSize);
+ const available=message.clientHeight-$('summary-average').offsetHeight-4;
+ while(size>1&&(tip.offsetHeight>available||tip.offsetHeight>parseFloat(getComputedStyle(tip).lineHeight)*3+1)){
+  tip.style.fontSize=--size+'px';
+ }
 }
+function setSummaryOffset(offset){
+ const max=Math.max(0,summary.rows.length-1)*summary.step;
+ summary.offset=Math.min(max,Math.max(0,offset));
+ $('summary-sequence').style.transform='translateY('+summary.offset+'px)';
+}
+function selectSummaryRow(index){
+ const item=summary.rows[index]?.item;
+ summary.index=item?index:null;
+ paintAnswer(item);
+}
+function moveSummary(offset){
+ summary.motion=null;summary.index=null;paintAnswer(null);setSummaryOffset(offset);
+}
+function snapSummaryRow(index=Math.ceil(summary.offset/summary.step-EPSILON),animate=true){
+ if(!summary.rows.length)return;
+ index=Math.max(0,Math.min(summary.rows.length-1,index));
+ const to=index*summary.step;
+ if(!animate||Math.abs(to-summary.offset)<EPSILON||matchMedia('(prefers-reduced-motion: reduce)').matches){
+  summary.motion=null;setSummaryOffset(to);selectSummaryRow(index);return;
+ }
+ summary.index=null;paintAnswer(null);
+ summary.motion={from:summary.offset,to,index,at:performance.now()};
+}
+function advanceSummary(now){
+ if(summary.wheelEnd!==null&&now>=summary.wheelEnd){summary.wheelEnd=null;snapSummaryRow();}
+ const motion=summary.motion;
+ if(!motion)return;
+ const t=Math.min(1,Math.max(0,(now-motion.at)/140));
+ setSummaryOffset(motion.from+(motion.to-motion.from)*(1-(1-t)**3));
+ if(t===1){summary.motion=null;selectSummaryRow(motion.index);}
+}
+const summarySurface=$('summary-items');
+summarySurface.addEventListener('pointerdown',event=>{
+ if(!summary?.rows.length||event.button!==0||!event.isPrimary)return;
+ summary.motion=null;summary.wheelEnd=null;
+ summary.drag={id:event.pointerId,start:event.clientY,offset:summary.offset};
+ summarySurface.setPointerCapture(event.pointerId);
+});
+summarySurface.addEventListener('pointermove',event=>{
+ if(summary?.drag?.id!==event.pointerId)return;
+ moveSummary(summary.drag.offset+event.clientY-summary.drag.start);
+});
+function finishSummaryDrag(event){
+ if(summary?.drag?.id!==event.pointerId)return;
+ if(event.type==='pointerup')setSummaryOffset(summary.drag.offset+event.clientY-summary.drag.start);
+ summary.drag=null;snapSummaryRow();
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])summarySurface.addEventListener(type,finishSummaryDrag);
+summarySurface.addEventListener('wheel',event=>{
+ if(!summary?.rows.length||event.ctrlKey||summary.drag)return;
+ event.preventDefault();
+ moveSummary(summary.offset-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?summarySurface.clientHeight:1));
+ summary.wheelEnd=performance.now()+100;
+},{passive:false});
+summarySurface.addEventListener('keydown',event=>{
+ if(!summary?.rows.length||!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+ event.preventDefault();
+ const index=summary.motion?.index??summary.index??Math.ceil(summary.offset/summary.step);
+ const next=event.key==='Home'?0:event.key==='End'?summary.rows.length-1:index+(event.key==='ArrowUp'?1:-1);
+ summary.wheelEnd=null;snapSummaryRow(next);
+});
+$('summary-weak').addEventListener('click',event=>{
+ event.stopPropagation();
+ if(!summary)return;
+ const roots=new Map();
+ for(const {item,points,total} of summary.rows){
+  if(points/total>=.8)continue;
+  if(!roots.has(item.id))roots.set(item.id,[]);
+  roots.get(item.id).push(item.root);
+ }
+ if(!roots.size)return;
+ const items=trainingItems(practiceSource).filter(item=>roots.has(item.id));
+ startMode('practice',{name:practiceSource.name.replace(/\n/g,' ')+' · 薄弱项',items,roots},practiceSource);
+});
 function fitPracticeMessage(){
  const cue=$('practice-count-in');
  if(cue.hidden||cue.dataset.message!=='true')return;
@@ -569,7 +671,7 @@ function appendCard(){
   $('falling').append(el);elements.push(el);cards.push(card);
 }
 function reset(){
- practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMatches=[];
+ practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMatches=[];summary=null;
  $('practice-tools').hidden=true;$('practice-summary').hidden=true;
  practiceCountIn=null;frozenIdleSeconds=0;
  releaseScreenLock();stopMetronome();lastAudioBeat=-1;audioBarOffset=0;
@@ -596,9 +698,7 @@ function pauseSession(){
   if(card){
    if(!card.recorded)card.assisted=true;
    pauseMotion={from:elapsed,to:practiceReplayIndex()+2,at:performance.now()};
-   for(const [note,dot] of answerDots){
-    dot.hidden=targetForNote(card,note)===undefined;dot.dataset.root=String(note%12===card.pc);
-   }
+   paintAnswer(card);
   }
   $('practice-tools').hidden=false;$('settings-toggle').hidden=false;
   updateKeyboardBlur();
@@ -606,15 +706,28 @@ function pauseSession(){
  paintScene();
 }
 function practiceReplayIndex(){
+ if(practicePaused&&pauseMotion)return pauseMotion.to-2;
  const blocked=practiceBlockedIndex(cards);
  if(practiceCountIn)return Math.max(0,practiceCountIn.targetIndex);
  if(blocked>=0)return blocked;
  return Math.max(0,Math.floor(elapsed+EPSILON)-2);
 }
+function reviewPreviousCard(){
+ if(!practicePaused||!pauseMotion||pauseMotion.back)return;
+ const index=practiceReplayIndex()-1,card=cards[index];
+ if(!card||(!card.practicePassed&&card.fadeAt===undefined))return;
+ const now=performance.now(),t=Math.min(1,(now-pauseMotion.at)/250);
+ const from=pauseMotion.from+(pauseMotion.to-pauseMotion.from)*t;
+ pauseMotion={from,to:index+2,at:now,back:true};
+ if(!card.recorded)card.assisted=true;
+ reviewMatches=[];reviewRecognizer.reset();
+ paintAnswer(card);paintScene();
+}
 function rewindPractice(){
  const index=practiceReplayIndex();
  // Replay from upper-line contact, including while the session clock is at zero.
  elapsed=index+2;
+ practiceCountIn=null;
  for(const card of cards.slice(index)){
   card.hits.clear();
   card.wrong=false;
@@ -670,21 +783,27 @@ function complete(natural=false){
   $('practice-tools').hidden=true;hidePauseControls();
   elements.forEach(el=>{el.hidden=true;});
   run.seconds=Math.min(sessionSeconds,PRACTICE_SECONDS);
+  savePracticeCompletion();
   endingAt=natural?performance.now():null;
   if(!natural)showPracticeSummary();
   updateKeyboardBlur();paintScene();return;
  }
  run.seconds=sessionSeconds;
  const result=calculateScore(run);
- if(mode==='challenge'&&(sessionStage??stages[stageIndex]).route==='train'&&read(recordsVersionKey,generation)===generation){
+ if(mode==='challenge'&&(sessionStage??stages[stageIndex]).route==='challenge'&&read(recordsVersionKey,generation)===generation){
   const id=(sessionStage??stages[stageIndex]).id;
-  const saved=read(recordKey('stars'),{});
+  const saved=read(recordKey('level-stars'),{});
   const best=Math.max(result.stars,Number(saved?.[id])||0,results[id]?.best.stars||0);
-  results[id]={best:{stars:best}};save(recordKey('stars'),{...saved,[id]:best});
+  results[id]={best:{stars:best}};save(recordKey('level-stars'),{...saved,[id]:best});
  }
  if($('settings-dialog').open)$('settings-dialog').close();
  elements.forEach(el=>{el.hidden=true;});updateTrainingHeader();
  strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');showHome();focusCurrentStage();showChallengeResult(result);
+}
+function savePracticeCompletion(){
+ if(sessionStage?.route!=='train'||sessionSeconds<PRACTICE_SECONDS-EPSILON||read(recordsVersionKey,generation)!==generation)return;
+ const record={accuracy:run.total?run.correct/run.total:null};
+ completed[sessionStage.id]=record;save(recordKey('practice-'+sessionStage.id),record);
 }
 function settleCard(card){
  if(card.recorded)return;
@@ -693,8 +812,9 @@ function settleCard(card){
  if(card.assisted)return;
  const score=card.attempted?questionScore(card.firstBeatCorrect,isCorrect(card)):0;
  run.total++;run.correct+=score;
- const entry=run.items.get(card.id)??{item:card,total:0,points:0};
- entry.total++;entry.points+=score;run.items.set(card.id,entry);
+ const key=mode==='practice'?card.id+'@'+card.root:card.id;
+ const entry=run.items.get(key)??{item:card,total:0,points:0};
+ entry.total++;entry.points+=score;run.items.set(key,entry);
  if(card.attempted){scheduler.record(card.id,score);remember(card.id,score);}
 }
 function settleAnswers(){
@@ -763,7 +883,7 @@ function advance(now){
   sessionSeconds=limit;
   if(mode==='challenge')complete();
   else{
-   draining=true;trimTail(lastContact+1);
+   draining=true;trimTail(lastContact+1);savePracticeCompletion();
    if(lastContact<0||(elapsed>=lastContact+3-EPSILON&&
      (cards[lastContact].practicePassed||practiceCountIn?.correctedCard===cards[lastContact])))complete(true);
    else if(afterDeadline>EPSILON){previous=now-afterDeadline*1000;advance(now);}
@@ -801,13 +921,16 @@ function paintScene(){
  syncCards();
  const height=$('falling').clientHeight,zoneHeight=$('performance-frost').clientHeight;
  const blocked=mode==='practice'?practiceBlockedIndex(cards):-1;
- const t=pauseMotion?Math.min(1,(performance.now()-pauseMotion.at)/250):0;
+ const t=pauseMotion?Math.min(1,(performance.now()-pauseMotion.at)/(pauseMotion.back?180:250)):0;
  const position=pauseMotion?pauseMotion.from+(pauseMotion.to-pauseMotion.from)*t:elapsed;
  cards.forEach((card,index)=>{
   const el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight);
-  const opacity=card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
+  const reviewed=pauseMotion?.back&&index===pauseMotion.to-2;
+  if(reviewed)geometry.y=height-zoneHeight-36*t;
+  const opacity=reviewed||card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
-  el.dataset.pauseFade=String(pauseMotion!==null&&t===1&&index!==pauseMotion.to-2);
+  const fade=pauseMotion?.back?(!reviewed&&(index!==pauseMotion.to-1||t===1)):(pauseMotion&&t===1&&index!==pauseMotion.to-2);
+  el.dataset.pauseFade=String(!!fade);
   el.dataset.landed=String(geometry.landed);
   // B stays neutral until its early window opens at the end of the count-in.
   el.dataset.feedback=blocked>=0&&index===blocked+1&&(!practiceCountIn||card.startAt===undefined)?'waiting':card.feedback||'waiting';
@@ -815,6 +938,7 @@ function paintScene(){
  });
 }
 function render(now){
+ if(summary)advanceSummary(now);
  if(recognizer?.pending&&now>=recognizer.pending.after){
   const {match}=recognizer.pending;recognizer.pending=null;
   if(!learningDialogOpen())showLearningMatch(match);
@@ -841,11 +965,11 @@ $('metronome').addEventListener('click',e=>{
  if(mode!=='challenge'||!started||finished)practiceSettings.metronomeOn=metronomeOn;
  stopMetronome();if(metronomeOn)unlockAudio();updateMetronome();
 });
-function startMode(nextMode){
+function startMode(nextMode,stage=selection??stages[stageIndex],source=stage){
  if(started&&!finished)return;
- if(nextMode==='challenge'&&(selection??stages[stageIndex]).route!=='train')return;
+ if(nextMode==='challenge'&&stage.route!=='challenge')return;
  if(!canStartTraining())return;
- sessionStage=selection??stages[stageIndex];
+ sessionStage=stage;practiceSource=nextMode==='practice'?source:null;
  mode=nextMode;
  if(mode!=='challenge'){bpm=practiceSettings.bpm;keyboardBlurOn=false;metronomeOn=practiceSettings.metronomeOn;}
  else{bpm=120;keyboardBlurOn=true;metronomeOn=true;}
@@ -856,7 +980,7 @@ $('pause-resume').addEventListener('click',e=>{e.stopPropagation();play();});
 
 function startLearning(stage=stages[stageIndex]){
  if(started&&!finished)return;
- selection=stage;sessionStage=null;mode='practice';
+ selection=stage;sessionStage=null;practiceSource=null;mode='practice';
  started=false;finished=false;bpm=practiceSettings.bpm;metronomeOn=practiceSettings.metronomeOn;
  const item=(stage.items??trainingItems(stage))[0];
  openLearning(item.q,item.pc,item.inv??0,names[item.pc].indexOf(item.name));
@@ -870,13 +994,13 @@ function openLearning(q,pc,inv,spelling){
  const browseRoute=stage.route==='learn'&&q!==undefined;
  const kinds=browseRoute?stages.filter(s=>s.kind==='quality').map(s=>s.combos[0].q):
   [...new Set(previewItems.filter(item=>item.kind==='chord').map(item=>item.q))];
- learningState={q,pc,inv,spelling,kinds,previewItems,browseRoute,expanded:false};
- recognizer=q===undefined?null:stage.route==='train'&&kinds.length>1?new LevelRecognizer(kinds):new ChordRecognizer(q);
- const showScope=stage.route==='train';
+ learningState={q,pc,inv,spelling,kinds,previewItems,browseRoute,expanded:false,active:false,tags:[]};
+ isolateMidiInput();configureLearningRecognizer();
+ const showScope=stage.route==='train'||stage.route==='challenge';
  $('learning').dataset.scope=String(showScope);
  $('scope-action').hidden=!showScope;
  if(showScope)$('scope-action').textContent=stage.items?stage.name+'手型说明':stage.name.split('\n')[0]+'说明';
- $('overlay-action').hidden=stage.route!=='train';
+ $('overlay-action').hidden=stage.route!=='challenge';
  learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
  $('instrument').dataset.learning='true';$('overlay').hidden=true;$('learning').hidden=false;$('settings-toggle').hidden=true;
  $('learning-back').textContent='退出';$('learning-settings').textContent='30分钟专注训练';$('free-action').hidden=true;
@@ -892,37 +1016,64 @@ function openLearning(q,pc,inv,spelling){
   button.style.gridColumn=String(blackColumns[pc]??whiteColumns[[0,2,4,5,7,9,11].indexOf(pc)]);
   button.style.gridRow=String(blackColumns[pc]?spelling+1:3);
   button.dataset.pc=String(pc);button.dataset.spelling=String(spelling);
-  button.addEventListener('click',()=>{Object.assign(learningState,{pc,spelling});recognizer?.reset();paintLearning();});buttons.push(button);
+  button.addEventListener('click',()=>{Object.assign(learningState,{pc,spelling,active:true,tags:[]});recognizer.reset();paintLearning();});buttons.push(button);
  }));
  $('learning-chords').replaceChildren(...buttons);
  paintLearning();
+}
+function configureLearningRecognizer(){
+ const {previewItems,q}=learningState;
+ const mixed=selection.route==='train'||selection.route==='challenge';
+ const preview=mixed?previewItems:previewItems.filter(item=>item.q===q);
+ recognizer=new LearningRecognizer(preview,trainingItems(selection));
+}
+function recognizeLearning(note){
+ const now=performance.now(),pending=recognizer.pending;
+ // Commit a short attacked chord before processing the lift. Coalesce rapid
+ // releases so lifting a seventh together does not leave a transient triad.
+ if(pending&&(now>=pending.after||note===undefined&&pending.attack))showLearningMatch(pending.match);
+ const match=recognizer.match(heldForRecognition(),note,learningState);
+ recognizer.pending=null;
+ if(!match)return;
+ if(note===undefined||recognizer.mixed)recognizer.pending={match,after:now+55,attack:note!==undefined};
+ else showLearningMatch(match);
 }
 function showLearningMatch(match){
  if(!match)return;
  const q=match.q??learningState.q;
  if(!learningState.previewItems.some(item=>item.pc===match.pc&&item.q===q))return;
- if(q===learningState.q&&match.pc===learningState.pc&&match.inv===learningState.inv)return;
  if(q!==learningState.q)changeLearningQuality(q);
- if(match.pc!==learningState.pc)learningState.spelling=Math.floor(Math.random()*names[match.pc].length);
- Object.assign(learningState,match);
+ Object.assign(learningState,{q,pc:match.pc,inv:match.inv,active:true,tags:match.tags});
  paintLearning();
+}
+function paintAnswer(card){
+ for(const [note,dot] of answerDots){
+  dot.hidden=!card||targetForNote(card,note)===undefined;
+  dot.dataset.root=String(!!card&&note%12===card.pc);
+ }
 }
 function paintLearning(){
  if(!learningActive)return;
- const {q,pc}=learningState;
+ const {q,pc,tags,active}=learningState;
  for(const button of $('learning-chords').children){
   const root=Number(button.dataset.pc);
-  button.textContent=names[root][Number(button.dataset.spelling)]+(qualities[q]?.suffix??'');
-  const available=learningState.previewItems.some(item=>item.q===q&&item.name===names[root][Number(button.dataset.spelling)]);
+  const name=names[root][Number(button.dataset.spelling)],label=name+(qualities[q]?.suffix??'');
+  const tag=tags.find(item=>item.name===name);
+  button.textContent=label;
+  if(tag)button.replaceChildren(cardElement(tag));
+  button.dataset.tag=String(!!tag);
+  button.setAttribute('aria-label',label+(tag?.kind==='chord'&&!tag.freeOctaves?' '+inversionNames[tag.inv]:''));
+  const available=learningState.previewItems.some(item=>item.q===q&&item.name===name);
   button.hidden=q===undefined&&!available;
   button.disabled=!available;
-  button.dataset.long=String(button.textContent.length>7);
-  button.setAttribute('aria-pressed',String(root===pc));
+  button.dataset.long=String(label.length>7);
+  button.setAttribute('aria-pressed',String(active&&root===pc&&available));
  }
+ if(tags.length){paintAnswer(tags[0]);return;}
  const tones=new Set((qualities[q]?.intervals??[0]).map(interval=>(pc+interval)%12));
  for(const [note,dot] of answerDots){
   const pitchClass=note%12;
-  dot.hidden=!tones.has(pitchClass);
+  dot.hidden=!active||!tones.has(pitchClass);
   dot.dataset.root=String(pitchClass===pc);
  }
 }
@@ -988,8 +1139,8 @@ function changeLearningQuality(q,direction,dragOffset=0){
  }
  const candidates=learningState.previewItems.filter(item=>item.q===q);
  const root=candidates.find(item=>item.pc===learningState.pc)??candidates[0];
- Object.assign(learningState,{q,inv:0,pc:root.pc,spelling:names[root.pc].indexOf(root.name)});
- if(!(recognizer instanceof LevelRecognizer))recognizer=new ChordRecognizer(q);
+ Object.assign(learningState,{q,inv:0,pc:root.pc,spelling:names[root.pc].indexOf(root.name),active:false,tags:[]});
+ if(!recognizer.mixed)configureLearningRecognizer();
  qualityDrag=null;
  paintQualityPicker();
  if(step&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1053,20 +1204,51 @@ picker.addEventListener('pointerleave',event=>{
 $('pause-exit').addEventListener('click',e=>{e.stopPropagation();complete();});
 $('learn-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('practice-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
+$('challenge-action').addEventListener('click',e=>{e.stopPropagation();startLearning();});
 $('overlay-action').addEventListener('click',e=>{e.stopPropagation();startMode('challenge');});
 $('practice-tools').addEventListener('click',e=>e.stopPropagation());
 $('paused-settings').addEventListener('click',openSettings);
 $('paused-exit').addEventListener('click',()=>complete());
-$('summary-retry').addEventListener('click',e=>{e.stopPropagation();selection=sessionStage;startMode('practice');});
-$('summary-home').addEventListener('click',e=>{e.stopPropagation();reset();focusCurrentStage();});
+$('summary-retry').addEventListener('click',e=>{e.stopPropagation();startMode('practice',practiceSource);});
+$('summary-home').addEventListener('click',e=>{e.stopPropagation();returnToProgress();});
 $('settings-toggle').addEventListener('click',openSystem);
 $('settings-dialog').addEventListener('click',e=>e.stopPropagation());
 $('settings-close').addEventListener('click',e=>{e.stopPropagation();$('settings-dialog').close();});
 $('result-dialog').addEventListener('click',e=>e.stopPropagation());
-$('result-home').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();});
+$('result-dialog').addEventListener('cancel',e=>{e.preventDefault();returnToProgress();});
+$('result-home').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();returnToProgress();});
 $('result-retry').addEventListener('click',e=>{e.stopPropagation();$('result-dialog').close();startMode('challenge');});
 $('overlay').addEventListener('click',e=>e.stopPropagation());
+// Leave room between tap slop and a deliberate upward swipe. Remember the
+// maximum excursion so a drag that returns to its origin cannot become a tap.
+const instrument=$('instrument');
+let pauseGesture=null,suppressPauseClick=false;
+instrument.addEventListener('pointerdown',event=>{
+ suppressPauseClick=false;
+ if(!practicePaused||learningDialogOpen()||!event.isPrimary||event.button!==0||event.target.closest('button,dialog'))return;
+ pauseGesture={id:event.pointerId,x:event.clientX,y:event.clientY,distance:0};
+});
+function trackPauseGesture(event){
+ const dx=event.clientX-pauseGesture.x,dy=event.clientY-pauseGesture.y;
+ pauseGesture.distance=Math.max(pauseGesture.distance,Math.hypot(dx,dy));
+ return {dx,dy};
+}
+instrument.addEventListener('pointermove',event=>{
+ if(pauseGesture?.id!==event.pointerId)return;
+ trackPauseGesture(event);
+ if(pauseGesture.distance>8&&!instrument.hasPointerCapture(event.pointerId))instrument.setPointerCapture(event.pointerId);
+});
+instrument.addEventListener('pointerup',event=>{
+ if(pauseGesture?.id!==event.pointerId)return;
+ const {dx,dy}=trackPauseGesture(event);
+ suppressPauseClick=pauseGesture.distance>8;pauseGesture=null;
+ if(-dy>=32&&-dy>=1.5*Math.abs(dx))reviewPreviousCard();
+});
+instrument.addEventListener('pointercancel',event=>{
+ if(pauseGesture?.id===event.pointerId){pauseGesture=null;suppressPauseClick=true;}
+});
 document.addEventListener('click',event=>{
+ if(suppressPauseClick&&event?.detail!==0){suppressPauseClick=false;return;}
  if($('midi-warning').open||learningDialogOpen()||$('result-dialog').open)return;
  if(running)pause();
  else if(practicePaused&&!event?.target?.closest('#keyboard,button,dialog'))play();
@@ -1152,9 +1334,9 @@ function setupPracticeControls(){
  $('reset-confirm').addEventListener('click',()=>{
   generation='routes-'+Date.now();save(recordsVersionKey,generation);
   try{clearStoredRecords();}catch{/* Browser storage may be unavailable. Reset in-memory progress too. */}
-  for(const cache of [results,history])for(const key of Object.keys(cache))delete cache[key];
+  for(const cache of [results,history,completed])for(const key of Object.keys(cache))delete cache[key];
   freeSelection.clear();selectedRoute=null;selection=null;sessionStage=null;
-  stageIndex=currentProgress(results);mode='challenge';
+  stageIndex=currentProgress(results,completed);practiceSource=null;mode='challenge';
   $('reset-dialog').close();$('system-dialog').close();reset();focusCurrentStage();
  });
  // A 320px landscape viewport leaves 270px after instrument and summary insets.
