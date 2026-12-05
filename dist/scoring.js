@@ -9,13 +9,17 @@ export function starsFor(score){
  if(score<=0)return 0;
  return score>=90?3:score>=75?2.5:score>=60?2:score>=40?1.5:score>=20?1:.5;
 }
+export function scoreFor(points,total){return total?Math.floor(points*100/total):0;}
+export function colorFor(score){
+ const stars=starsFor(score);
+ return stars===3?'green':stars>=2?'yellow':'red';
+}
 export function createRun(){return {started:false,seconds:0,total:0,correct:0};}
 export function calculateScore(run){
  if(!run.started)return null;
  const accuracy=run.total>0?run.correct/run.total:0;
- const factors={duration:Math.max(0,Math.min(1,run.seconds/TOTAL_SECONDS))};
- const score=100*accuracy*factors.duration;
- return {...run,accuracy,factors,score,stars:starsFor(score)};
+ const score=scoreFor(run.correct,run.total);
+ return {...run,accuracy,score,stars:starsFor(score)};
 }
 export function cleanResults(value,stageIds){
  const results=Object.create(null);

@@ -2,7 +2,7 @@ import {LearningRecognizer,PracticeRecognizer} from './learning.js';
 import {stages,names,qualities,curriculum,routes,currentProgress,trainingItems,shuffle} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
-import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,questionScore,historyStats,grades,normalizeBpm,createRun,calculateScore,cleanResults} from './scoring.js';
+import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,questionScore,historyStats,grades,normalizeBpm,createRun,calculateScore,cleanResults} from './scoring.js';
 import {activeQuestionIndex,prepareAttempt,stampBoundaries,attackTargets,targetForNote,applyAttack,applyPracticeInput,updatePracticeState,practiceBlockedIndex,isCorrect,canSettle} from './judgment.js';
 import {motionStep,stopProgress,labelGeometry,metronomeBeats,EARLY_BARS,EPSILON} from './performance.js';
 const $=id=>document.getElementById(id);
@@ -68,7 +68,7 @@ let cards=[],elements=[],elapsed=0,previous=0,running=false,started=false,finish
 let sessionSeconds=0,strikeFlashAt=-Infinity;
 let practiceCountIn=null,frozenIdleSeconds=0;
 let practicePaused=false,draining=false,queueClosed=false,lastContact=-1,pauseMotion=null;
-let endingAt=null,reviewRecognizer=null,reviewMatches=[];
+let reviewRecognizer=null,reviewMatches=[];
 const PRACTICE_IDLE_LIMIT=30;
 const LABEL_FADE_SECONDS=.18;
 const MAX_SECONDS=TOTAL_SECONDS;
@@ -106,7 +106,7 @@ function updateKeyboardBlur(){
  $('instrument').dataset.running=String(running);
  const scene=mode==='practice'&&started;
  $('instrument').dataset.practiceScene=String(scene);
- $('instrument').dataset.keysUp=String(practicePaused||(scene&&finished&&endingAt===null));
+ $('instrument').dataset.keysUp=String(practicePaused||(scene&&finished&&!!summary));
  $('instrument').dataset.midiFeedback=String(learningActive||mode!=='practice'||practicePaused||(scene&&finished));
  $('instrument').dataset.performance=String(!learningActive&&started&&(!finished||scene));
  $('instrument').dataset.challenge=String(mode==='challenge'&&started&&!finished);
@@ -292,7 +292,7 @@ function judgeMidi(note,deviceId){
     if(index>=lastContact&&(draining||sessionSeconds+240/bpm>=PRACTICE_SECONDS-EPSILON)){
      queueClosed=true;trimTail(index+1);
      corrected.practicePassed=true;
-     if(draining)complete(true);
+     if(draining)complete();
     }else startPracticeCountIn(corrected);
    }
   }
@@ -378,7 +378,7 @@ function updateRoute(){
   button.setAttribute('aria-current',selectedRoute&&stage===stages[stageIndex]?'step':'false');
   button.dataset.recommended=String(stage===recommended);
   const record=completed[stage.id],rate=record?.accuracy;
-  button.dataset.grade=Number.isFinite(rate)?(rate<.6?'red':rate<.8?'yellow':'green'):'';
+  button.dataset.grade=Number.isFinite(rate)?colorFor(rate*100):'';
   const completion=record?' · 已完成'+(Number.isFinite(rate)?' '+percent(rate):''):'';
   button.setAttribute('aria-label',stage.name+completion+(stage===recommended?' · 推荐练习':''));
   if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
@@ -506,11 +506,11 @@ function updateTrainingHeader(){
  $('training-name').textContent=stage?.name.replace(/\n/g,'')??'';
 }
 function showChallengeResult(result){
- $('result-title').textContent='闯关成绩';
+ $('result-title').textContent=result.seconds>=TOTAL_SECONDS?'闯关成绩':'提前退出 · 参考星级';
  $('result-node').textContent=(sessionStage??stages[stageIndex]).name.replace(/\n/g,' ');
  $('result-stars').hidden=false;$('score-row').hidden=false;
  setStars($('result-stars'),result.stars);
- $('result-score').textContent=String(Math.floor(result.score*10)/10);
+ $('result-score').textContent=String(result.score);
  $('result-accuracy').textContent=result.total?percent(result.accuracy):'—';
  const seconds=Math.floor(result.seconds);
  $('result-duration').textContent=`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
@@ -524,8 +524,8 @@ function showChallengeResult(result){
  $('result-dialog').showModal();
 }
 let summary=null;
+function isWeakRow({points,total}){return colorFor(scoreFor(points,total))!=='green';}
 function showPracticeSummary(){
- endingAt=null;
  const rows=shuffle([...run.items.values()]).sort((a,b)=>a.points/a.total-b.points/b.total);
  summary={rows,step:0,offset:0,index:null,motion:null,drag:null,wheelEnd:null};
  const sequence=$('summary-sequence');
@@ -539,9 +539,7 @@ function showPracticeSummary(){
   return tile;
  });
  sequence.replaceChildren(...tiles);
- $('summary-average').textContent='总体正确率'+(run.total?percent(run.correct/run.total):' —');
- $('summary-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
- $('summary-weak').disabled=!rows.some(row=>row.points/row.total<.8);
+ $('summary-weak').disabled=!rows.some(isWeakRow);
  $('practice-summary').hidden=false;
  measureSummary();selectSummaryRow(0);updateKeyboardBlur();
 }
@@ -555,14 +553,7 @@ function measureSummary(){
   summary.drag=null;summary.motion=null;
   snapSummaryRow(summary.index??Math.ceil(summary.offset/oldStep),false);
  }
- const message=$('summary-message'),tip=$('summary-tip');
- if(!message.clientWidth)return;
- tip.style.fontSize='';
- let size=parseFloat(getComputedStyle(tip).fontSize);
- const available=message.clientHeight-$('summary-average').offsetHeight-4;
- while(size>1&&(tip.offsetHeight>available||tip.offsetHeight>parseFloat(getComputedStyle(tip).lineHeight)*3+1)){
-  tip.style.fontSize=--size+'px';
- }
+
 }
 function setSummaryOffset(offset){
  const max=Math.max(0,summary.rows.length-1)*summary.step;
@@ -630,7 +621,7 @@ $('summary-weak').addEventListener('click',event=>{
  if(!summary)return;
  const roots=new Map();
  for(const {item,points,total} of summary.rows){
-  if(points/total>=.8)continue;
+  if(!isWeakRow({points,total}))continue;
   if(!roots.has(item.id))roots.set(item.id,[]);
   roots.get(item.id).push(item.root);
  }
@@ -678,7 +669,8 @@ function appendCard(){
   $('falling').append(el);elements.push(el);cards.push(card);
 }
 function reset(){
- practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;endingAt=null;reviewRecognizer=null;reviewMatches=[];summary=null;
+ practicePaused=false;draining=false;queueClosed=false;lastContact=-1;pauseMotion=null;reviewRecognizer=null;reviewMatches=[];summary=null;
+ $('practice-finish').close();
  $('practice-tools').hidden=true;$('practice-summary').hidden=true;
  practiceCountIn=null;frozenIdleSeconds=0;
  releaseScreenLock();stopMetronome();lastAudioBeat=-1;audioBarOffset=0;
@@ -782,7 +774,7 @@ function play(){
 
  paintScene();
 }
-function complete(natural=false){
+function complete(){
  if(!started||finished)return;
  running=false;finished=true;releaseScreenLock();stopMetronome();
  if(mode==='practice'){
@@ -791,13 +783,14 @@ function complete(natural=false){
   elements.forEach(el=>{el.hidden=true;});
   run.seconds=Math.min(sessionSeconds,PRACTICE_SECONDS);
   savePracticeCompletion();
-  endingAt=natural?performance.now():null;
-  if(!natural)showPracticeSummary();
+  $('finish-score').textContent='本次训练得分'+calculateScore(run).score+'。';
+  $('finish-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
+  $('practice-finish').showModal();
   updateKeyboardBlur();paintScene();return;
  }
  run.seconds=sessionSeconds;
  const result=calculateScore(run);
- if(mode==='challenge'&&(sessionStage??stages[stageIndex]).route==='challenge'&&read(recordsVersionKey,generation)===generation){
+ if(result.seconds>=TOTAL_SECONDS&&(sessionStage??stages[stageIndex]).route==='challenge'&&read(recordsVersionKey,generation)===generation){
   const id=(sessionStage??stages[stageIndex]).id;
   const saved=read(recordKey('level-stars'),{});
   const best=Math.max(result.stars,Number(saved?.[id])||0,results[id]?.best.stars||0);
@@ -872,7 +865,7 @@ function advance(now){
    updatePracticeState(cards,elapsed);
    const index=Math.floor(elapsed+EPSILON)-2;
    if(cards[index]&&sessionSeconds<limit-EPSILON&&(index===0||cards[index-1].practicePassed))lastContact=Math.max(lastContact,index);
-   if(draining&&elapsed>=lastContact+3-EPSILON&&cards[lastContact]?.practicePassed){complete(true);break;}
+   if(draining&&elapsed>=lastContact+3-EPSILON&&cards[lastContact]?.practicePassed){complete();break;}
   }
   cards.forEach((card,index)=>{
    if(card.fadeAt===undefined&&elapsed>=index+3-EPSILON&&(mode==='challenge'||card.practicePassed)){
@@ -892,7 +885,7 @@ function advance(now){
   else{
    draining=true;trimTail(lastContact+1);savePracticeCompletion();
    if(lastContact<0||(elapsed>=lastContact+3-EPSILON&&
-     (cards[lastContact].practicePassed||practiceCountIn?.correctedCard===cards[lastContact])))complete(true);
+     (cards[lastContact].practicePassed||practiceCountIn?.correctedCard===cards[lastContact])))complete();
    else if(afterDeadline>EPSILON){previous=now-afterDeadline*1000;advance(now);}
   }
  }
@@ -904,10 +897,8 @@ function paintScene(){
  const openingBeats=mode==='challenge'&&elapsed>=1-EPSILON&&elapsed<2-EPSILON?Math.max(0,(elapsed-1)*4):undefined;
  const cueBeats=practiceCountIn?.beats??openingBeats;
  const countIn=$('practice-count-in');
- const ended=endingAt!==null&&performance.now()-endingAt>=500;
- if(ended&&performance.now()-endingAt>=1500)showPracticeSummary();
  const reviewing=practicePaused&&reviewMatches.length>0;
- const message=reviewing?[...new Set(reviewMatches.map(item=>item.label))].join('\n'):ended&&endingAt!==null?'训练结束':'';
+ const message=reviewing?[...new Set(reviewMatches.map(item=>item.label))].join('\n'):'';
  countIn.dataset.review=String(reviewing);
  countIn.dataset.message=String(!!message);
  if(message){
@@ -1215,6 +1206,10 @@ $('overlay-action').addEventListener('click',e=>{e.stopPropagation();startMode('
 $('practice-tools').addEventListener('click',e=>e.stopPropagation());
 $('paused-settings').addEventListener('click',openSettings);
 $('paused-exit').addEventListener('click',()=>complete());
+$('practice-finish').addEventListener('cancel',event=>event.preventDefault());
+$('finish-confirm').addEventListener('click',event=>{
+ event.stopPropagation();$('practice-finish').close();showPracticeSummary();$('summary-items').focus?.();
+});
 $('summary-retry').addEventListener('click',e=>{e.stopPropagation();startMode('practice',practiceSource);});
 $('summary-home').addEventListener('click',e=>{e.stopPropagation();returnToProgress();});
 $('settings-toggle').addEventListener('click',openSystem);

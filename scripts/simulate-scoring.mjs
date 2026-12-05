@@ -8,7 +8,7 @@ for(const seconds of [0,1,60,300,600,900,1620,1800]){
  let previous=-1;
  for(let correct=0;correct<=10000;correct++){
   const result=calculateScore({...createRun(),started:true,seconds,total:10000,correct});
-  const expected=correct/100*Math.min(seconds,600)/600;
+  const expected=Math.floor(correct/100);
   assert.ok(Math.abs(result.score-expected)<1e-10);assert.ok(result.score>=previous);previous=result.score;
   gridCases++;
  }

@@ -192,11 +192,10 @@ dialog.full-page[open]{display:flex;flex-direction:column;inset:0;width:100%;hei
 #practice-summary{position:absolute;inset:0 0 var(--performance-h);z-index:4;overflow:hidden;container-type:inline-size}
 .summary-actions{position:absolute;z-index:2;inset:8px auto auto 8px;display:flex;gap:6px}
 .summary-actions button:disabled{opacity:.45;cursor:default}
-.summary-message{position:absolute;inset:clamp(48px,9vh,74px) 4% 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;pointer-events:none;color:var(--cue-color);font-weight:300;letter-spacing:.06em}
-.summary-message p{margin:0}
-#summary-average{font-size:clamp(22px,min(8vw,14vh),92px);line-height:1.08;font-variant-numeric:tabular-nums}
-#summary-tip{max-width:100%;font-size:clamp(18px,min(6vw,10vh),68px);line-height:1.15;overflow-wrap:anywhere}
-#summary-tip:empty{display:none}
+#practice-finish{inset:0 0 var(--performance-h);width:min(94vw,1000px);max-height:calc(100dvh - var(--performance-h));background:transparent;border:0;box-shadow:none;text-align:center;font-size:clamp(18px,min(4vw,6vh),46px);line-height:1.3;overflow:auto}
+#practice-finish::backdrop{background:rgb(12 20 20 / .55)}
+#practice-finish p{margin:0 0 .7em;overflow-wrap:anywhere}
+#finish-tip:empty{display:none}
 #summary-items,#summary-sequence{position:absolute;inset:0}
 #summary-items{overflow:hidden;touch-action:none;cursor:grab}
 #summary-items:active{cursor:grabbing}

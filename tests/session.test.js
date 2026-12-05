@@ -224,7 +224,7 @@ test('startup recommends only a training node without selecting either route',()
  assert.equal(nodes.get('learn-action').disabled,false);
  run("showHome();selectNode('notes-all');startLearning();startMode('challenge')");
  assert.equal(run('scheduler.items.length'),17);
- run('complete()');assert.equal(run("results['notes-all'].best.stars"),0);
+ run('complete()');assert.equal(run("results['notes-all']"),undefined);
  assert.equal(run("results['quality-8']"),undefined);
 });
 test('tail cards must touch strictly before the deadline at every tempo',()=>{
@@ -272,7 +272,7 @@ test('home practice opens setup directly for recommended and selected nodes',()=
   assert.equal(nodes.get('settings-dialog').open,true);
   nodes.get('practice-start').handlers.click();
   assert.equal(run('sessionStage.id'),id??'notes-two');assert.equal(run('mode'),'practice');
-  assert.equal(run('running'),true);run('pause();complete()');assert.equal(nodes.get('practice-summary').hidden,false);
+  assert.equal(run('running'),true);run('pause();complete()');assert.equal(nodes.get('practice-finish').open,true);
  }
 });
 
@@ -385,8 +385,7 @@ test('a partial window leaves history untouched and preserves the best rating',(
  const writes=new Map();const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(k,v){writes.set(k,v);}}});
  run("selectNode('notes-all');practiceSettings.metronomeOn=false");
  run('play();now=5500;for(const n of cards[0].targets)judgeMidi(n);pause();complete()');
- assert.deepEqual([...writes.keys()],[run('recordsVersionKey'),run("recordKey('level-stars')")]);const saved=JSON.parse(writes.get(run("recordKey('level-stars')")));
- assert.ok(Object.values(saved).every(x=>typeof x==='number'));
+ assert.deepEqual([...writes.keys()],[run('recordsVersionKey')]);
  const restored=session({localStorage:{getItem(k){return writes.get(k);},setItem(){}}});
  assert.equal(restored.run('bpm'),90);assert.equal(restored.run('typeof timingRuns'),'undefined');
 });
@@ -1116,7 +1115,9 @@ test('a frozen final question survives zero, idle pause and replay, then ends wi
  assert.equal(run('finished'),true);assert.equal(run('run.total'),1);assert.equal(run('run.correct'),0);
  assert.equal(run('run.seconds'),1800);assert.equal(run('practiceCountIn'),null);
  assert.equal(nodes.get('practice-summary').hidden,true);
- run('now+=500;render(now)');assert.equal(nodes.get('practice-count-in').textContent,'训练结束');
+ run('now+=60000;render(now)');assert.equal(nodes.get('finish-score').textContent,'本次训练得分0。');
+ assert.equal(nodes.get('practice-summary').hidden,true);
+ nodes.get('finish-confirm').handlers.click({stopPropagation(){}});
  run('now+=1000;render(now)');assert.equal(nodes.get('practice-summary').hidden,false);
  run('for(const n of cards[0].targets)judgeMidi(n)');
  assert.equal(run('summary.index'),0);assert.equal(run('reviewRecognizer'),null);
@@ -1191,7 +1192,7 @@ test('only full on-node sessions advance progress, including a scoreless complet
  const {run}=session({localStorage});
  const finish=(seconds,total,points)=>run(`selectNode('notes-two');startMode('practice');sessionSeconds=${seconds};run.total=${total};run.correct=${points};complete();returnToProgress()`);
  finish(1799,10,6);assert.equal(run('stages[stageIndex].id'),'notes-two');
- for(const [points,grade] of [[0,'red'],[5.975,'red'],[6,'yellow'],[7.975,'yellow'],[8,'green'],[10,'green']]){
+ for(const [points,grade] of [[0,'red'],[5.975,'red'],[6,'yellow'],[7.975,'yellow'],[8,'yellow'],[9,'green'],[10,'green']]){
   finish(1800,10,points);
   assert.equal(run("stageButtons.get('notes-two').dataset.grade"),grade);
   assert.equal(run('stages[stageIndex].id'),'notes-three');
@@ -1212,8 +1213,9 @@ test('position summaries snap down only after the drag and repeated weak runs re
   grade(48,true,true);grade(60,false,true);grade(72,false,false);
   for(let i=0;i<5;i++)grade(84,i!==0,i!==0);
   complete();`);
+ nodes.get('finish-confirm').handlers.click({stopPropagation(){}});
  assert.deepEqual(Array.from(run('summary.rows.map(r=>r.item.root)')),[72,60,84,48]);
- assert.equal(nodes.get('summary-average').textContent,'总体正确率68.8%');
+ assert.equal(nodes.get('finish-score').textContent,'本次训练得分68。');
  assert.equal(run('answerDots.get(72).hidden'),false);
  const surface=nodes.get('summary-items');
  surface.handlers.pointerdown({pointerId:1,isPrimary:true,button:0,clientY:30});
@@ -1225,11 +1227,11 @@ test('position summaries snap down only after the drag and repeated weak runs re
  run('now+=100;render(now)');assert.equal(run('summary.index'),1);assert.equal(run('answerDots.get(60).hidden'),false);
  const click=id=>nodes.get(id).handlers.click({stopPropagation(){}});
  click('summary-weak');
- assert.deepEqual(new Set(Array.from(run('Array.from({length:30},()=>scheduler.next().root)'))),new Set([60,72]));
+ assert.deepEqual(new Set(Array.from(run('Array.from({length:30},()=>scheduler.next().root)'))),new Set([60,72,84]));
  assert.equal(run('scheduler.items.length'),1);assert.equal(run('cards[0].recorded'),undefined);
- run('grade(72,false,true);complete()');click('summary-weak');
+ run('grade(72,false,true);complete()');click('finish-confirm');click('summary-weak');
  assert.ok(run('Array.from({length:10},()=>scheduler.next()).every(i=>i.root===72)'));
- run('grade(72,true,true);complete()');
+ run('grade(72,true,true);complete()');click('finish-confirm');
  assert.equal(nodes.get('summary-weak').disabled,true);
  click('summary-retry');assert.ok(run('sessionStage===original&&scheduler.items.length===17'));
 });

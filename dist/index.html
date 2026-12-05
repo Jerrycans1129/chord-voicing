@@ -19,8 +19,8 @@
 <button id="settings-toggle" class="secondary" aria-label="系统设置，MIDI 未连接" title="系统设置">⚙</button>
 <div id="practice-count-in" hidden aria-live="off" aria-label="预备拍"></div>
 <nav id="practice-tools" hidden aria-label="暂停操作"><button id="paused-settings" class="secondary">训练设置</button><button id="paused-exit" class="secondary">退出</button></nav>
+<dialog id="practice-finish" aria-labelledby="finish-score" aria-describedby="finish-tip"><p id="finish-score"></p><p id="finish-tip"></p><button id="finish-confirm" class="primary" autofocus>确定</button></dialog>
 <section id="practice-summary" hidden aria-label="训练统计">
-<div id="summary-message" class="summary-message"><p id="summary-average"></p><p id="summary-tip"></p></div>
 <div id="summary-items" tabindex="0" aria-label="本次正确率明细，可上下滑动或使用方向键"><div id="summary-sequence"></div></div>
 <div class="summary-actions"><button id="summary-home" class="secondary">退出</button><button id="summary-retry" class="secondary">全部重新训练</button><button id="summary-weak" class="secondary">低正确率重新训练</button></div>
 </section>

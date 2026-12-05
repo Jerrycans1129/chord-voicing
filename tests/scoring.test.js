@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createRun,calculateScore,starsFor,normalizeBpm,cleanResults,VERSION} from '../dist/scoring.js';
+import {createRun,calculateScore,starsFor,scoreFor,colorFor,normalizeBpm,cleanResults,VERSION} from '../dist/scoring.js';
 const run=(changes={})=>({...createRun(),started:true,seconds:600,total:100,correct:100,minBpm:90,...changes});
 test('no attempt is blank; an initiated empty attempt is a finite zero-star score',()=>{
  assert.equal(calculateScore(createRun()),null);
@@ -13,7 +13,7 @@ test('half-star thresholds are exact and never round a near miss upward',()=>{
 });
 test('pause and training settings do not reduce fixed challenge scores',()=>{
  for(const changes of [{},{paused:true,shownKeyboard:true},{minBpm:40}])assert.equal(calculateScore(run(changes)).score,100);
- assert.equal(calculateScore(run({seconds:300})).stars,1.5);
+ assert.equal(calculateScore(run({seconds:300})).stars,3);
  assert.equal(calculateScore(run({seconds:540})).stars,3);
 });
 test('only finite half-star ratings are restored, with no run parameters',()=>{
@@ -24,6 +24,11 @@ test('only finite half-star ratings are restored, with no run parameters',()=>{
 
 test('BPM is clamped to steps of ten from 40–180 and does not change ratings',()=>{
  for(const [input,expected] of [[0,40],[39,40],[40,40],[89,90],[91,90],[137,140],[179.8,180],[999,180],['',40],['bad',90]])assert.equal(normalizeBpm(input),expected);
- for(let bpm=90;bpm<=180;bpm++)assert.deepEqual(calculateScore(run({bpm})).factors,{duration:1});
  for(let bpm=90;bpm<=180;bpm++)assert.equal(calculateScore(run({bpm})).stars,3);
+});
+
+test('integer scores and colors share the whole-star thresholds',()=>{
+ for(const [points,total,score,color] of [[249.75,250,99,'green'],[29,50,58,'red'],[0,0,0,'red'],[59.75,100,59,'red'],[60,100,60,'yellow'],[89.75,100,89,'yellow'],[90,100,90,'green'],[10,10,100,'green']]){
+  assert.equal(scoreFor(points,total),score);assert.equal(colorFor(score),color);
+ }
 });
