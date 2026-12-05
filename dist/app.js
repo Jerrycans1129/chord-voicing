@@ -524,18 +524,28 @@ function showChallengeResult(result){
  $('result-dialog').showModal();
 }
 let summary=null;
-function isWeakRow({points,total}){return colorFor(scoreFor(points,total))!=='green';}
+function isWeakRow({points,total}){return total>0&&colorFor(scoreFor(points,total))!=='green';}
 function showPracticeSummary(){
  const rows=shuffle([...run.items.values()]).sort((a,b)=>a.points/a.total-b.points/b.total);
+ // Rows grow upwards from the strike line. Unscored positions go above all scored ones.
+ for(const item of scheduler.items){
+  for(const root of scheduler.positions.get(item.id)){
+   if(!run.items.has(item.id+'@'+root))rows.push({item:prepareAttempt({...item,root}),total:0,points:0});
+  }
+ }
  summary={rows,step:0,offset:0,index:null,motion:null,drag:null,wheelEnd:null};
  const sequence=$('summary-sequence');
  const tiles=rows.map(({item,points,total})=>{
-  const tile=cardElement(item),rate=document.createElement('span');
+  const tile=cardElement(item);
   tile.style.left=`${centers.get(item.root)*100}%`;
   tile.style.setProperty('--key-x',centers.get(item.root)*100+'cqw');
-  rate.className='summary-rate';rate.textContent=percent(points/total);tile.append(rate);
+  const accuracy=total?percent(points/total):'';
+  if(total){
+   const rate=document.createElement('span');
+   rate.className='summary-rate';rate.textContent=accuracy;tile.append(rate);
+  }
   const position=item.kind==='chord'&&!item.freeOctaves?inversionNames[item.inv]:'';
-  tile.setAttribute('aria-label',item.label+position+'，根音 '+item.name+(Math.floor(item.root/12)-1)+'，正确率 '+rate.textContent);
+  tile.setAttribute('aria-label',item.label+position+'，根音 '+item.name+(Math.floor(item.root/12)-1)+(total?'，正确率 '+accuracy:''));
   return tile;
  });
  sequence.replaceChildren(...tiles);
@@ -783,7 +793,7 @@ function complete(){
   elements.forEach(el=>{el.hidden=true;});
   run.seconds=Math.min(sessionSeconds,PRACTICE_SECONDS);
   savePracticeCompletion();
-  $('finish-score').textContent='本次训练得分'+calculateScore(run).score+'。';
+  $('finish-score').textContent='本次训练得分'+calculateScore(run,PRACTICE_SECONDS).score+'。';
   $('finish-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
   $('practice-finish').showModal();
   updateKeyboardBlur();paintScene();return;

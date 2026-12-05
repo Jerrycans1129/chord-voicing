@@ -15,10 +15,11 @@ export function colorFor(score){
  return stars===3?'green':stars>=2?'yellow':'red';
 }
 export function createRun(){return {started:false,seconds:0,total:0,correct:0};}
-export function calculateScore(run){
+export function calculateScore(run,duration=TOTAL_SECONDS){
  if(!run.started)return null;
  const accuracy=run.total>0?run.correct/run.total:0;
- const score=scoreFor(run.correct,run.total);
+ const seconds=Math.max(0,Math.min(duration,run.seconds));
+ const score=run.total?Math.floor(100*run.correct*seconds/(run.total*duration)):0;
  return {...run,accuracy,score,stars:starsFor(score)};
 }
 export function cleanResults(value,stageIds){

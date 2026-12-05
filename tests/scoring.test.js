@@ -13,7 +13,7 @@ test('half-star thresholds are exact and never round a near miss upward',()=>{
 });
 test('pause and training settings do not reduce fixed challenge scores',()=>{
  for(const changes of [{},{paused:true,shownKeyboard:true},{minBpm:40}])assert.equal(calculateScore(run(changes)).score,100);
- assert.equal(calculateScore(run({seconds:300})).stars,3);
+ assert.equal(calculateScore(run({seconds:300})).stars,1.5);
  assert.equal(calculateScore(run({seconds:540})).stars,3);
 });
 test('only finite half-star ratings are restored, with no run parameters',()=>{
@@ -30,5 +30,15 @@ test('BPM is clamped to steps of ten from 40–180 and does not change ratings',
 test('integer scores and colors share the whole-star thresholds',()=>{
  for(const [points,total,score,color] of [[249.75,250,99,'green'],[29,50,58,'red'],[0,0,0,'red'],[59.75,100,59,'red'],[60,100,60,'yellow'],[89.75,100,89,'yellow'],[90,100,90,'green'],[10,10,100,'green']]){
   assert.equal(scoreFor(points,total),score);assert.equal(colorFor(score),color);
+ }
+});
+
+test('early exits scale accuracy by the active fraction of either session before flooring',()=>{
+ for(const duration of [600,1800]){
+  for(const [seconds,expected] of [[5,0],[duration/2,50],[duration-.1,99],[duration,100],[duration+3,100]]){
+   const result=calculateScore(run({seconds,total:1,correct:1}),duration);
+   assert.equal(result.score,expected);assert.equal(result.accuracy,1);
+  }
+  assert.equal(calculateScore(run({total:4,correct:2.75,seconds:duration*.8}),duration).score,55);
  }
 });

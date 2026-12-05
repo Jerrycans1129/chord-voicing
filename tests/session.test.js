@@ -1121,7 +1121,7 @@ test('a frozen final question survives zero, idle pause and replay, then ends wi
  run('now+=1000;render(now)');assert.equal(nodes.get('practice-summary').hidden,false);
  run('for(const n of cards[0].targets)judgeMidi(n)');
  assert.equal(run('summary.index'),0);assert.equal(run('reviewRecognizer'),null);
- assert.equal(nodes.get('summary-sequence').children.length,1);
+ assert.equal(nodes.get('summary-sequence').children.length,run('[...scheduler.positions.values()].flat().length'));
  nodes.get('summary-retry').handlers.click({stopPropagation(){}});
  assert.equal(run('running&&sessionSeconds===0&&bpm===120'),true);
 });
@@ -1212,10 +1212,13 @@ test('position summaries snap down only after the drag and repeated weak runs re
    if(last)applyAttack(card,root);settleCard(card);}
   grade(48,true,true);grade(60,false,true);grade(72,false,false);
   for(let i=0;i<5;i++)grade(84,i!==0,i!==0);
-  complete();`);
+  sessionSeconds=900;complete();`);
  nodes.get('finish-confirm').handlers.click({stopPropagation(){}});
- assert.deepEqual(Array.from(run('summary.rows.map(r=>r.item.root)')),[72,60,84,48]);
- assert.equal(nodes.get('finish-score').textContent,'本次训练得分68。');
+ assert.deepEqual(Array.from(run('summary.rows.slice(0,4).map(r=>r.item.root)')),[72,60,84,48]);
+ assert.equal(nodes.get('finish-score').textContent,'本次训练得分34。');
+ assert.ok(run('summary.rows.length===Array.from(scheduler.positions.values()).flat().length&&summary.rows.length>4'));
+ assert.ok(run('summary.rows.slice(4).every(row=>row.total===0&&!isWeakRow(row))'));
+ assert.ok(nodes.get('summary-sequence').children.slice(4).every(tile=>tile.children.every(child=>child.className!=='summary-rate')));
  assert.equal(run('answerDots.get(72).hidden'),false);
  const surface=nodes.get('summary-items');
  surface.handlers.pointerdown({pointerId:1,isPrimary:true,button:0,clientY:30});
