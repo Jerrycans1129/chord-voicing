@@ -39,6 +39,18 @@ test('early exits scale accuracy by the active fraction of either session before
    const result=calculateScore(run({seconds,total:1,correct:1}),duration);
    assert.equal(result.score,expected);assert.equal(result.accuracy,1);
   }
-  assert.equal(calculateScore(run({total:4,correct:2.75,seconds:duration*.8}),duration).score,55);
+  assert.equal(calculateScore(run({total:4,correct:3,lateCorrect:1,seconds:duration*.8}),duration).score,59);
  }
+});
+
+test('final chord accuracy gates three stars before the duration penalty; late and interrupted answers earn 95',()=>{
+ for(const [correct,lateCorrect,seconds,score] of [
+  [95,95,600,90],[94,0,600,89],[94,0,300,44],[60,0,600,60],
+  [100,100,600,95],[100,1,600,99],[100,0,600,100],[95,95,300,45]
+ ]){
+  assert.equal(calculateScore(run({correct,lateCorrect,seconds})).score,score);
+ }
+ assert.equal(calculateScore(run({kind:'note',correct:90})).stars,3);
+ assert.equal(calculateScore(run({kind:'note',correct:89})).score,89);
+ assert.equal(normalizeBpm(10,'note'),30);assert.equal(normalizeBpm(135,'note'),120);
 });

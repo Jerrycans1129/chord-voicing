@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {earlySeconds,labelGeometry,motionStep,metronomeBeats,stopProgress} from '../dist/performance.js';
+import {labelGeometry,motionStep,metronomeBeats,stopProgress} from '../dist/performance.js';
 
-test('all supported tempos open exactly one thirty-second note early',()=>{
- for(let bpm=90;bpm<=180;bpm++)assert.ok(Math.abs(earlySeconds(bpm)*1000-7500/bpm)<1e-10);
-});
 test('A touches the bottom when B touches the top, then stays at bottom for fading',()=>{
  for(const [height,zone] of [[800,192],[390,105.3],[300,96]]){
-  const a=labelGeometry(0,3,height,zone),b=labelGeometry(1,3,height,zone);
-  assert.equal(a.y+36,height);assert.equal(b.y+36,height-zone);assert.equal(a.hidden,false);
-  const later=labelGeometry(0,3.1,height,zone);
-  assert.equal(later.y,a.y);
-  assert.equal(labelGeometry(0,3+36/zone+1e-8,height,zone).hidden,false);
+  for(const spacing of [1,.25]){
+   const bottom=2+spacing;
+   const a=labelGeometry(0,bottom,height,zone,spacing),b=labelGeometry(1,bottom,height,zone,spacing);
+   assert.equal(a.y+36,height);assert.equal(b.y+36,height-zone);assert.equal(a.hidden,false);
+   const later=labelGeometry(0,bottom+.1,height,zone,spacing);
+   assert.equal(later.y,a.y);
+   assert.equal(later.hidden,false);
+  }
  }
 });
-test('practice gates at bottom after the early close boundary; passed cards unblock motion',()=>{
+test('practice gates exactly at bottom; passed cards unblock motion',()=>{
  const cards=[{},{}];assert.equal(stopProgress(cards,'practice'),3);
- assert.equal(motionStep(2.9,10000,180,3).progress,3-1/32);
+ assert.equal(motionStep(2.9,10000,180,3).progress,3);
  assert.equal(motionStep(3-1/32,10000,180,3).frozen,true);
  cards[0].practicePassed=true;assert.equal(stopProgress(cards,'practice'),4);
  assert.equal(stopProgress(cards,'challenge'),Infinity);

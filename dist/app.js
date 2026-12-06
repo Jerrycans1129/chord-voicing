@@ -1,10 +1,10 @@
 import {LearningRecognizer,PracticeRecognizer} from './learning.js';
-import {stages,names,qualities,curriculum,routes,currentProgress,trainingItems,shuffle} from './theory.js';
+import {stages,names,qualities,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
-import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,questionScore,historyStats,grades,normalizeBpm,createRun,calculateScore,cleanResults} from './scoring.js';
+import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,masteryPercent,historyStats,normalizeBpm,tempoRange,createRun,calculateScore,cleanResults} from './scoring.js';
 import {activeQuestionIndex,prepareAttempt,stampBoundaries,attackTargets,targetForNote,applyAttack,applyPracticeInput,updatePracticeState,practiceBlockedIndex,isCorrect,canSettle} from './judgment.js';
-import {motionStep,stopProgress,labelGeometry,metronomeBeats,EARLY_BARS,EPSILON} from './performance.js';
+import {motionStep,stopProgress,labelGeometry,metronomeBeats,entryProgress,indexAtLine,EARLY_BARS,EPSILON} from './performance.js';
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
@@ -53,7 +53,7 @@ function countsFor(id){
 }
 function remember(id,score){
  const epoch=generation;
- const update=()=>{if(read(recordsVersionKey,generation)!==epoch)return;const counts=countsFor(id);counts[grades.indexOf(score)]++;history[id]=counts;save(recordKey('history-'+id),counts);};
+ const update=()=>{if(read(recordsVersionKey,generation)!==epoch)return;const counts=countsFor(id);counts[score===1?3:0]++;history[id]=counts;save(recordKey('history-'+id),counts);};
  if(globalThis.navigator?.locks)void navigator.locks.request('voicing-history-'+id,update);
  else update();
 }
@@ -63,8 +63,12 @@ let scheduler,settled=0,run=createRun();
 let mode='challenge';
 let learningActive=false,learningState=null,recognizer=null;
 let bpm=120;
-const practiceSettings={metronomeOn:true,bpm:90};
-let cards=[],elements=[],elapsed=0,previous=0,running=false,started=false,finished=false;
+const practiceSettings={metronomeOn:true,bpm:90,noteBpm:90};
+let labelBars=1;
+const topOf=index=>entryProgress(index,labelBars);
+const lineIndex=progress=>indexAtLine(progress,labelBars);
+function practiceTempoKey(stage){return exerciseKind(stage)==='note'?'noteBpm':'bpm';}
+let cards=[],elements=[],firstPainted=0,elapsed=0,previous=0,running=false,started=false,finished=false;
 let sessionSeconds=0,strikeFlashAt=-Infinity;
 let practiceCountIn=null,frozenIdleSeconds=0;
 let practicePaused=false,draining=false,queueClosed=false,lastContact=-1,pauseMotion=null;
@@ -154,10 +158,10 @@ function scheduleMetronome(){
  const recovery=practiceCountIn?.beats;
  // The count-in advances audio while the falling labels remain stationary.
  const audioProgress=elapsed+audioBarOffset+(recovery??0)/4;
- let stop=stopProgress(cards,mode);
+ let stop=stopProgress(cards,mode,labelBars,elapsed);
  // Audio is scheduled ahead of rendering. Exclude the next bar's downbeat as
  // soon as the final card is known, including the approach to the deadline.
- if(mode==='practice'&&!canReachLine(lastContact+1))stop=Math.min(stop,lastContact+3);
+ if(mode==='practice'&&!canReachLine(lastContact+1))stop=Math.min(stop,topOf(lastContact+1));
  const audioStop=recovery===undefined?stop+audioBarOffset:elapsed+audioBarOffset+1;
  const schedule=metronomeBeats(audioProgress,bpm,nextAudioBeat??Math.max(Math.ceil(audioProgress*4-EPSILON),lastAudioBeat+1),audioStop);
  nextAudioBeat=schedule.nextBeat;
@@ -285,7 +289,7 @@ function judgeMidi(note,deviceId){
    const target=cards[practiceCountIn.targetIndex];
    if(target?.startAt!==undefined)applyAttack(target,note,held);
   }else{
-   const corrected=applyPracticeInput(cards,elapsed,sessionSeconds,note,held);
+   const corrected=applyPracticeInput(cards,elapsed,sessionSeconds,note,held,labelBars);
    if(corrected){
     // A correction needs four full preparation beats before the next contact.
     const index=cards.indexOf(corrected);
@@ -306,7 +310,7 @@ function judgeMidi(note,deviceId){
 function syncMidiInputs(){
  const connected=new Map([...midiAccess.inputs.values()].filter(input=>input.state==='connected').map(input=>[input.id,input]));
  for(const [id,input] of midiInputs){
-  if(connected.get(id)!==input){if(running)advance(performance.now());input.onmidimessage=null;midiInputs.delete(id);recognizer?.reset();reviewRecognizer?.reset();midiHeld.delete(id);midiPedals.delete(id);const active=cards[activeQuestionIndex(cards,sessionSeconds)];if(active&&(!connected.size||active.devices?.has(id)))active.assisted=true;}
+  if(connected.get(id)!==input){if(running)advance(performance.now());input.onmidimessage=null;midiInputs.delete(id);recognizer?.reset();reviewRecognizer?.reset();midiHeld.delete(id);midiPedals.delete(id);const active=cards[activeQuestionIndex(cards,sessionSeconds)];if(active&&(!connected.size||active.devices?.has(id)))active.invalidated=true;}
  }
  for(const [id,input] of connected){
   if(midiInputs.has(id))continue;
@@ -378,7 +382,7 @@ function updateRoute(){
   button.setAttribute('aria-current',selectedRoute&&stage===stages[stageIndex]?'step':'false');
   button.dataset.recommended=String(stage===recommended);
   const record=completed[stage.id],rate=record?.accuracy;
-  button.dataset.grade=Number.isFinite(rate)?colorFor(rate*100):'';
+  button.dataset.grade=Number.isFinite(rate)?(record.grade??colorFor(rate*100)):'';
   const completion=record?' · 已完成'+(Number.isFinite(rate)?' '+percent(rate):''):'';
   button.setAttribute('aria-label',stage.name+completion+(stage===recommended?' · 推荐练习':''));
   if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
@@ -456,7 +460,7 @@ function openSettings(){
 
 function openPracticeSettings(stage=stages[stageIndex]){
  if(started&&!finished)return;
- selection=stage;mode='practice';bpm=practiceSettings.bpm;metronomeOn=practiceSettings.metronomeOn;
+ selection=stage;mode='practice';bpm=practiceSettings[practiceTempoKey(stage)];metronomeOn=practiceSettings.metronomeOn;
  openSettings();
 }
 
@@ -468,7 +472,7 @@ function showHome(){
  $('practice-count-in').hidden=true;
  $('pause-screen').hidden=true;updateKeyboardBlur();hidePauseControls();$('overlay').hidden=false;$('settings-toggle').hidden=false;$('free-action').hidden=false;updateRoute();
 }
-// A card at index i touches the line at musical progress i + 2.
+// Predict upper-line contacts in active time, including a four-beat preparation.
 function canReachLine(index){
  const practice=mode==='practice';
  const limit=practice?PRACTICE_SECONDS:MAX_SECONDS;
@@ -476,9 +480,9 @@ function canReachLine(index){
  if(queueClosed)return false;
  const beatsLeft=practiceCountIn?4-practiceCountIn.beats:0;
  if(practicePaused&&pauseMotion){
-  return !draining&&sessionSeconds+(index+3-pauseMotion.to)*240/bpm<limit-EPSILON;
+  return !draining&&sessionSeconds+(topOf(index)+1-pauseMotion.to)*240/bpm<limit-EPSILON;
  }
- return !draining&&sessionSeconds+((index+2-elapsed)*4+beatsLeft)*60/bpm<limit-EPSILON;
+ return !draining&&sessionSeconds+((topOf(index)-elapsed)*4+beatsLeft)*60/bpm<limit-EPSILON;
 }
 function trimTail(length){
  while(cards.length>length){
@@ -495,10 +499,10 @@ function syncCards(recheck=false){
  if(mode==='challenge'||recheck){
   let length=cards.length;
   while(length>settled&&!canReachLine(length-1)&&length-1>lastContact&&
-    (mode==='practice'||cards[length-1].startAt===undefined&&length+1>elapsed))length--;
+    (mode==='practice'||cards[length-1].startAt===undefined&&topOf(length-1)>elapsed))length--;
   trimTail(length);
  }
- while(elapsed+EPSILON>=cards.length&&canReachLine(cards.length))appendCard();
+ while(elapsed+EPSILON>=cards.length*labelBars&&canReachLine(cards.length))appendCard();
 }
 function updateTrainingHeader(){
  $('training-header').hidden=learningActive||!started||finished;
@@ -511,20 +515,13 @@ function showChallengeResult(result){
  $('result-stars').hidden=false;$('score-row').hidden=false;
  setStars($('result-stars'),result.stars);
  $('result-score').textContent=String(result.score);
- $('result-accuracy').textContent=result.total?percent(result.accuracy):'—';
  const seconds=Math.floor(result.seconds);
  $('result-duration').textContent=`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
- const rows=[...run.items.values()].sort((a,b)=>a.points/a.total-b.points/b.total);
- $('result-items').replaceChildren(...rows.map(({item,points,total})=>{
-  const row=document.createElement('tr'),name=document.createElement('td'),rate=document.createElement('td');
-  name.append(itemLabel(item));if(item.kind==='chord'&&!item.freeOctaves)name.append(inversionNames[item.inv]);
-  rate.textContent=percent(points/total);row.append(name,rate);return row;
- }));
  $('result-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
  $('result-dialog').showModal();
 }
 let summary=null;
-function isWeakRow({points,total}){return total>0&&colorFor(scoreFor(points,total))!=='green';}
+function isWeakRow({item,points,total}){return total>0&&scoreFor(points,total)<masteryPercent(item.kind);}
 function showPracticeSummary(){
  const rows=shuffle([...run.items.values()]).sort((a,b)=>a.points/a.total-b.points/b.total);
  // Rows grow upwards from the strike line. Unscored positions go above all scored ones.
@@ -630,8 +627,9 @@ $('summary-weak').addEventListener('click',event=>{
  event.stopPropagation();
  if(!summary)return;
  const roots=new Map();
- for(const {item,points,total} of summary.rows){
-  if(!isWeakRow({points,total}))continue;
+ for(const row of summary.rows){
+  if(!isWeakRow(row))continue;
+  const {item}=row;
   if(!roots.has(item.id))roots.set(item.id,[]);
   roots.get(item.id).push(item.root);
  }
@@ -684,12 +682,14 @@ function reset(){
  $('practice-tools').hidden=true;$('practice-summary').hidden=true;
  practiceCountIn=null;frozenIdleSeconds=0;
  releaseScreenLock();stopMetronome();lastAudioBeat=-1;audioBarOffset=0;
- running=false;started=false;finished=false;$('pause-screen').hidden=true;elapsed=0;previous=0;sessionSeconds=0;settled=0;run=createRun();run.items=new Map();
+ running=false;started=false;finished=false;$('pause-screen').hidden=true;elapsed=0;previous=0;sessionSeconds=0;settled=0;
  const stage=sessionStage??stages[stageIndex];
+ run=createRun(exerciseKind(stage));run.items=new Map();
+ labelBars=run.kind==='note'?0.25:1;
  if(stage&&mode==='practice')for(const item of stage.items??trainingItems(stage))history[item.id]=countsFor(item.id);
  scheduler=stage?new Scheduler(stage,{history:mode==='practice'?history:null}):null;
  updateTrainingHeader();$('result-dialog').close();strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');
- cards=[];elements=[];$('falling').replaceChildren();if(scheduler)appendCard();updateTimer();showHome();
+ cards=[];elements=[];firstPainted=0;$('falling').replaceChildren();if(scheduler)appendCard();updateTimer();showHome();
 }
 function pause(){
  if(!running)return;advance(performance.now());if(!running)return;
@@ -705,21 +705,24 @@ function pauseSession(){
   practicePaused=true;reviewMatches=[];
   isolateMidiInput();reviewRecognizer=new PracticeRecognizer(scheduler.items);
   if(card){
-   if(!card.recorded)card.assisted=true;
-   pauseMotion={from:elapsed,to:practiceReplayIndex()+2,at:performance.now()};
-   paintAnswer(card);
+   pauseMotion={from:elapsed,to:topOf(practiceReplayIndex()),at:performance.now()};
+   showPracticeAnswer(card);
   }
   $('practice-tools').hidden=false;$('settings-toggle').hidden=false;
   updateKeyboardBlur();
  }
  paintScene();
 }
+function showPracticeAnswer(card){
+ if(!card.recorded){card.assisted=true;settleCard(card);}
+ paintAnswer(card);
+}
 function practiceReplayIndex(){
- if(practicePaused&&pauseMotion)return pauseMotion.to-2;
- const blocked=practiceBlockedIndex(cards);
+ if(practicePaused&&pauseMotion)return lineIndex(pauseMotion.to);
+ const blocked=practiceBlockedIndex(cards,elapsed,labelBars);
  if(practiceCountIn)return Math.max(0,practiceCountIn.targetIndex);
  if(blocked>=0)return blocked;
- return Math.max(0,Math.floor(elapsed+EPSILON)-2);
+ return Math.max(0,lineIndex(elapsed));
 }
 function reviewPreviousCard(){
  if(!practicePaused||!pauseMotion||pauseMotion.back)return;
@@ -727,20 +730,19 @@ function reviewPreviousCard(){
  if(!card||(!card.practicePassed&&card.fadeAt===undefined))return;
  const now=performance.now(),t=Math.min(1,(now-pauseMotion.at)/250);
  const from=pauseMotion.from+(pauseMotion.to-pauseMotion.from)*t;
- pauseMotion={from,to:index+2,at:now,back:true};
- if(!card.recorded)card.assisted=true;
+ pauseMotion={from,to:topOf(index),at:now,back:true};
  reviewMatches=[];reviewRecognizer.reset();
- paintAnswer(card);paintScene();
+ showPracticeAnswer(card);paintScene();
 }
 function rewindPractice(){
  const index=practiceReplayIndex();
  // Replay from upper-line contact, including while the session clock is at zero.
- elapsed=index+2;
+ elapsed=topOf(index);
  practiceCountIn=null;
  for(const card of cards.slice(index)){
   card.hits.clear();
   card.wrong=false;
-  for(const field of ['startAt','endAt','firstBeatCorrect','feedback','practiceClosed','practicePassed','practiceRetryStarted','fadeAt','attempted','devices'])delete card[field];
+  for(const field of ['startAt','endAt','firstBeatCorrect','feedback','lostCorrect','practiceClosed','practicePassed','fadeAt','attempted','devices'])delete card[field];
  }
  if(index>0){
   const previousCard=cards[index-1];
@@ -750,8 +752,7 @@ function rewindPractice(){
  audioBarOffset=0;
 }
 function startPracticeCountIn(correctedCard=null){
- // At a bar line, the label entering the performance zone has index elapsed - 2.
- practiceCountIn={beats:0,targetIndex:Math.round(elapsed)-2,correctedCard};
+ practiceCountIn={beats:0,targetIndex:lineIndex(elapsed),correctedCard};
  frozenIdleSeconds=0;stopMetronome();lastAudioBeat=-1;scheduleMetronome();
 }
 function canStartTraining(){
@@ -812,28 +813,32 @@ function complete(){
 }
 function savePracticeCompletion(){
  if(sessionStage?.route!=='train'||sessionSeconds<PRACTICE_SECONDS-EPSILON||read(recordsVersionKey,generation)!==generation)return;
- const record={accuracy:run.total?run.correct/run.total:null};
+ const percentCorrect=scoreFor(run.correct,run.total);
+ const grade=percentCorrect>=masteryPercent(run.kind)?'green':colorFor(Math.min(89,percentCorrect));
+ const record={accuracy:run.total?run.correct/run.total:null,grade};
  completed[sessionStage.id]=record;save(recordKey('practice-'+sessionStage.id),record);
 }
 function settleCard(card){
  if(card.recorded)return;
  card.recorded=true;
  if(mode==='challenge')card.ended=true;
- if(card.assisted)return;
- const score=card.attempted?questionScore(card.firstBeatCorrect,isCorrect(card)):0;
- run.total++;run.correct+=score;
- const key=mode==='practice'?card.id+'@'+card.root:card.id;
- const entry=run.items.get(key)??{item:card,total:0,points:0};
- entry.total++;entry.points+=score;run.items.set(key,entry);
- if(card.attempted){scheduler.record(card.id,score);remember(card.id,score);}
+ if(card.invalidated&&!card.assisted)return;
+ const passed=Number(Boolean(card.attempted)&&!card.assisted&&isCorrect(card));
+ run.total++;run.correct+=passed;
+ if(passed&&card.kind!=='note'&&(!card.firstBeatCorrect||card.lostCorrect))run.lateCorrect++;
+ if(mode==='practice'){
+  const key=card.id+'@'+card.root;
+  const entry=run.items.get(key)??{item:card,total:0,points:0};
+  entry.total++;entry.points+=passed;run.items.set(key,entry);
+ }
+ if(card.attempted&&!card.assisted){scheduler.record(card.id,passed);remember(card.id,passed);}
 }
 function settleAnswers(){
  while(settled<cards.length&&canSettle(cards[settled],sessionSeconds))settleCard(cards[settled++]);
 }
 function stampSessionBoundaries(fromProgress,toProgress,fromSeconds){
- const blocked=mode==='practice'?practiceBlockedIndex(cards):-1;
- if(blocked>=0&&fromProgress>=blocked+3-EPSILON)return;
- stampBoundaries(cards,fromProgress,toProgress,fromSeconds,bpm);
+ if(mode==='practice'&&practiceBlockedIndex(cards,fromProgress,labelBars)>=0)return;
+ stampBoundaries(cards,fromProgress,toProgress,fromSeconds,bpm,labelBars);
 }
 // Wall time counts practice effort; musical progress stops at unanswered gates.
 // Both modes share stepping, queue generation and judgment boundary stamping.
@@ -864,7 +869,7 @@ function advance(now){
    continue;
   }
   const fromProgress=elapsed,fromSeconds=sessionSeconds;
-  const step=motionStep(elapsed,remaining,bpm,stopProgress(cards,mode));
+  const step=motionStep(elapsed,remaining,bpm,stopProgress(cards,mode,labelBars,elapsed));
   elapsed=step.progress;
   const waiting=step.frozen&&step.movingSeconds<=EPSILON;
   const consumed=waiting?Math.min(remaining,Math.max(0,PRACTICE_IDLE_LIMIT-frozenIdleSeconds)):Math.min(remaining,step.movingSeconds);
@@ -872,20 +877,20 @@ function advance(now){
   sessionSeconds+=consumed;remaining=Math.max(0,remaining-consumed);
   syncCards();stampSessionBoundaries(fromProgress,elapsed,fromSeconds);settleAnswers();
   if(mode==='practice'){
-   updatePracticeState(cards,elapsed);
-   const index=Math.floor(elapsed+EPSILON)-2;
+   updatePracticeState(cards,elapsed,labelBars);
+   const index=lineIndex(elapsed);
    if(cards[index]&&sessionSeconds<limit-EPSILON&&(index===0||cards[index-1].practicePassed))lastContact=Math.max(lastContact,index);
-   if(draining&&elapsed>=lastContact+3-EPSILON&&cards[lastContact]?.practicePassed){complete();break;}
+   if(draining&&elapsed>=topOf(lastContact+1)-EPSILON&&cards[lastContact]?.practicePassed){complete();break;}
   }
-  cards.forEach((card,index)=>{
-   if(card.fadeAt===undefined&&elapsed>=index+3-EPSILON&&(mode==='challenge'||card.practicePassed)){
-    card.fadeAt=fromSeconds+Math.max(0,index+3-fromProgress)*240/bpm;
-   }
-  });
+  // Each motion step crosses at most one upper/lower contact.
+  const outgoing=lineIndex(elapsed)-1,card=cards[outgoing];
+  if(card&&card.fadeAt===undefined&&(mode==='challenge'||card.practicePassed)){
+   card.fadeAt=fromSeconds+Math.max(0,topOf(outgoing+1)-fromProgress)*240/bpm;
+  }
   if(frozenIdleSeconds>=PRACTICE_IDLE_LIMIT&&(draining||sessionSeconds<limit-EPSILON)){pauseSession();break;}
-  const boundary=Math.floor(elapsed+EPSILON);
-  if(boundary>=2&&boundary>Math.floor(fromProgress+EPSILON)&&cards[boundary-2]&&elapsed<stopProgress(cards,mode)-EPSILON){
-   strikeFlashAt=fromSeconds+(boundary-fromProgress)*240/bpm;
+  const contact=lineIndex(elapsed);
+  if(contact>=0&&contact>lineIndex(fromProgress)&&cards[contact]&&elapsed<stopProgress(cards,mode,labelBars,elapsed)-EPSILON){
+   strikeFlashAt=fromSeconds+(topOf(contact)-fromProgress)*240/bpm;
   }
  }
  run.seconds=Math.min(sessionSeconds,limit);
@@ -894,7 +899,7 @@ function advance(now){
   if(mode==='challenge')complete();
   else{
    draining=true;trimTail(lastContact+1);savePracticeCompletion();
-   if(lastContact<0||(elapsed>=lastContact+3-EPSILON&&
+   if(lastContact<0||(elapsed>=topOf(lastContact+1)-EPSILON&&
      (cards[lastContact].practicePassed||practiceCountIn?.correctedCard===cards[lastContact])))complete();
    else if(afterDeadline>EPSILON){previous=now-afterDeadline*1000;advance(now);}
   }
@@ -928,22 +933,26 @@ function paintScene(){
  if(!started||finished)return;
  syncCards();
  const height=$('falling').clientHeight,zoneHeight=$('performance-frost').clientHeight;
- const blocked=mode==='practice'?practiceBlockedIndex(cards):-1;
+ const blocked=mode==='practice'?practiceBlockedIndex(cards,elapsed,labelBars):-1;
  const t=pauseMotion?Math.min(1,(performance.now()-pauseMotion.at)/(pauseMotion.back?180:250)):0;
  const position=pauseMotion?pauseMotion.from+(pauseMotion.to-pauseMotion.from)*t:elapsed;
- cards.forEach((card,index)=>{
-  const el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight);
-  const reviewed=pauseMotion?.back&&index===pauseMotion.to-2;
+ // Only the last fading card and the upcoming labels can be visible.
+ const first=Math.max(0,lineIndex(position)-1);
+ for(let i=firstPainted;i<first&&i<elements.length;i++)elements[i].hidden=true;
+ firstPainted=first;
+ for(let index=first;index<cards.length;index++){
+  const card=cards[index],el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight,labelBars);
+  const reviewed=pauseMotion?.back&&index===lineIndex(pauseMotion.to);
   if(reviewed)geometry.y=height-zoneHeight-36*t;
   const opacity=reviewed||card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
-  const fade=pauseMotion?.back?(!reviewed&&(index!==pauseMotion.to-1||t===1)):(pauseMotion&&t===1&&index!==pauseMotion.to-2);
+  const fade=pauseMotion?.back?(!reviewed&&(index!==lineIndex(pauseMotion.to)+1||t===1)):(pauseMotion&&t===1&&index!==lineIndex(pauseMotion.to));
   el.dataset.pauseFade=String(!!fade);
   el.dataset.landed=String(geometry.landed);
   // B stays neutral until its early window opens at the end of the count-in.
   el.dataset.feedback=blocked>=0&&index===blocked+1&&(!practiceCountIn||card.startAt===undefined)?'waiting':card.feedback||'waiting';
   el.style.opacity=String(opacity);el.style.transform=`translateY(${geometry.y}px)`;
- });
+ }
 }
 function render(now){
  if(summary)advanceSummary(now);
@@ -957,15 +966,20 @@ function render(now){
  requestAnimationFrame(render);
 }
 function updateTempoControls(){
- $('bpm').textContent=String(practiceSettings.bpm);
- $('bpm-decrease').disabled=practiceSettings.bpm<=40;
- $('bpm-increase').disabled=practiceSettings.bpm>=180;
+ const stage=inPracticeSession()?sessionStage:selection??stages[stageIndex];
+ const [min,max]=tempoRange(exerciseKind(stage)),tempo=practiceSettings[practiceTempoKey(stage)];
+ $('tempo-range').textContent=min+'–'+max+' · 每次 10';
+ $('bpm').textContent=String(tempo);
+ $('bpm-decrease').disabled=tempo<=min;
+ $('bpm-increase').disabled=tempo>=max;
 }
 for(const [id,delta] of [['bpm-decrease',-10],['bpm-increase',10]])$(id).addEventListener('click',e=>{
  e.stopPropagation();
  if(running||(mode==='challenge'&&started&&!finished))return;
- practiceSettings.bpm=normalizeBpm(practiceSettings.bpm+delta);
- if(mode==='practice')bpm=practiceSettings.bpm;
+ const stage=inPracticeSession()?sessionStage:selection??stages[stageIndex];
+ const key=practiceTempoKey(stage);
+ practiceSettings[key]=normalizeBpm(practiceSettings[key]+delta,exerciseKind(stage));
+ if(mode==='practice')bpm=practiceSettings[key];
  updateTempoControls();stopMetronome();syncCards(true);paintScene();
 });
 $('metronome').addEventListener('click',e=>{
@@ -979,8 +993,8 @@ function startMode(nextMode,stage=selection??stages[stageIndex],source=stage){
  if(!canStartTraining())return;
  sessionStage=stage;practiceSource=nextMode==='practice'?source:null;
  mode=nextMode;
- if(mode!=='challenge'){bpm=practiceSettings.bpm;keyboardBlurOn=false;metronomeOn=practiceSettings.metronomeOn;}
- else{bpm=120;keyboardBlurOn=true;metronomeOn=true;}
+ if(mode!=='challenge'){bpm=practiceSettings[practiceTempoKey(stage)];keyboardBlurOn=false;metronomeOn=practiceSettings.metronomeOn;}
+ else{bpm=exerciseKind(stage)==='note'?90:120;keyboardBlurOn=true;metronomeOn=true;}
  reset();play();
 }
 $('pause-screen').addEventListener('click',e=>e.stopPropagation());
@@ -989,7 +1003,7 @@ $('pause-resume').addEventListener('click',e=>{e.stopPropagation();play();});
 function startLearning(stage=stages[stageIndex]){
  if(started&&!finished)return;
  selection=stage;sessionStage=null;practiceSource=null;mode='practice';
- started=false;finished=false;bpm=practiceSettings.bpm;metronomeOn=practiceSettings.metronomeOn;
+ started=false;finished=false;bpm=practiceSettings[practiceTempoKey(stage)];metronomeOn=practiceSettings.metronomeOn;
  const item=(stage.items??trainingItems(stage))[0];
  openLearning(item.q,item.pc,item.inv??0,names[item.pc].indexOf(item.name));
 }

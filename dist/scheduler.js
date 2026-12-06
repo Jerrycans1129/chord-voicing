@@ -1,5 +1,5 @@
 import {trainingItems,positions,shuffle} from './theory.js';
-import {historyStats,grades} from './scoring.js';
+import {historyStats} from './scoring.js';
 
 export class Scheduler{
  constructor(stage,{history=null,rng=Math.random}={}){
@@ -10,7 +10,7 @@ export class Scheduler{
   this.rng=rng;this.slots=[];this.bag=[];this.rootBags=new Map();this.lastSeen=new Map();this.index=0;this.lastRoot=null;
  }
  record(id,score){
-  if(!this.history.has(id)||!grades.includes(score))return;
+  if(!this.history.has(id)||(score!==0&&score!==1))return;
   this.levels.set(id,((this.levels.get(id)??0)+1-score)/2);
  }
  weight(id){return this.history.get(id)+2*(this.levels.get(id)??0);}

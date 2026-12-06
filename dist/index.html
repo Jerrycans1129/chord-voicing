@@ -29,7 +29,7 @@
 <dialog id="settings-dialog" aria-labelledby="settings-title">
 <h2 id="settings-title">30分钟专注训练设置</h2>
 <div class="dialog-content">
-<div id="tempo-setting" class="switch-row"><span id="tempo-label">速度 BPM <small>40–180 · 每次 10</small></span><div class="tempo-stepper" role="group" aria-labelledby="tempo-label"><button id="bpm-decrease" class="secondary" type="button" aria-label="减慢 10 BPM">−</button><output id="bpm" aria-live="polite" aria-atomic="true">90</output><button id="bpm-increase" class="secondary" type="button" aria-label="加快 10 BPM">+</button></div></div>
+<div id="tempo-setting" class="switch-row"><span id="tempo-label">速度 BPM <small id="tempo-range">40–180 · 每次 10</small></span><div class="tempo-stepper" role="group" aria-labelledby="tempo-label"><button id="bpm-decrease" class="secondary" type="button" aria-label="减慢 10 BPM">−</button><output id="bpm" aria-live="polite" aria-atomic="true">90</output><button id="bpm-increase" class="secondary" type="button" aria-label="加快 10 BPM">+</button></div></div>
 <div class="switch-row"><span>节拍器</span><button id="metronome" class="secondary" type="button" aria-label="节拍器" aria-pressed="true">开</button></div>
 
 </div><div class="dialog-actions"><button id="settings-close" class="secondary">关闭</button><button id="practice-start" class="primary">开始训练</button></div></dialog>
@@ -40,8 +40,8 @@
 <dialog id="tips-dialog"><h2>练习提示语</h2><p id="tips-limit"></p><textarea id="tips-text" aria-describedby="tips-limit" rows="10" aria-label="练习提示语，每行一条"></textarea><div class="dialog-actions"><button id="tips-close" class="secondary">取消</button><button id="tips-save" class="primary">保存</button></div></dialog>
 <dialog id="free-dialog" class="full-page"><header><h2>自由训练</h2><button id="free-close" class="secondary">返回</button></header><div class="free-tools"><input type="search" id="free-filter" placeholder="搜索和弦" aria-label="搜索和弦"><select id="free-quality" aria-label="和弦类型"></select><select id="free-inv" aria-label="转位"></select><button id="free-lowest" class="secondary">最低 12 项</button><button id="free-next" class="primary">训练</button></div><div class="table-scroll"><table id="free-table"></table></div></dialog>
 <dialog id="result-dialog" class="full-page" aria-labelledby="result-title"><header><h2 id="result-title"></h2><span id="result-stars" class="stars"></span></header><div class="result-body">
-<h3 id="result-node"></h3><dl class="result-details"><div><dt>正确率</dt><dd id="result-accuracy"></dd></div><div><dt>时长</dt><dd id="result-duration"></dd></div><div id="score-row"><dt>得分</dt><dd id="result-score"></dd></div></dl>
-<p id="result-tip"></p><table id="result-items"></table></div><div class="dialog-actions"><button id="result-home" class="secondary" autofocus>返回首页</button><button id="result-retry" class="primary">再练一次</button></div></dialog>
+<h3 id="result-node"></h3><dl class="result-details"><div><dt>时长</dt><dd id="result-duration"></dd></div><div id="score-row"><dt>得分</dt><dd id="result-score"></dd></div></dl>
+<p id="result-tip"></p></div><div class="dialog-actions"><button id="result-home" class="secondary" autofocus>返回首页</button><button id="result-retry" class="primary">再练一次</button></div></dialog>
 <dialog id="midi-warning" aria-labelledby="midi-warning-title" aria-describedby="midi-warning-description">
 <h2 id="midi-warning-title">尚未连接 MIDI 设备</h2>
 <p id="midi-warning-description">请先连接 MIDI 设备，再开始训练。</p>

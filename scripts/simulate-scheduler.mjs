@@ -20,7 +20,7 @@ for(const seed of [42,123456,20261101])for(const stage of stages)for(const pract
   if(card.source==='review'){reviews++;assert.ok(n-(lastSeen.get(card.id)??-Infinity)>=4);}
   else balanced.set(card.id,balanced.get(card.id)+1);
   lastSeen.set(card.id,n);
-  const roll=outcome();s.record(card.id,roll<.05?0:roll<.15?.5:roll<.25?.75:1);
+  const roll=outcome();s.record(card.id,Number(roll>=.15));
  }
  assert.equal(slots,6000);assert.ok(reviews>0);
  const counts=[...balanced.values()];assert.ok(Math.max(...counts)-Math.min(...counts)<=1);

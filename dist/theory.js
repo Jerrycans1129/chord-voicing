@@ -74,6 +74,9 @@ export function currentProgress(results,completed={}){
 export function notes(root,q,inv){const intervals=qualities[q].intervals;return inv===0?intervals.map(n=>root+n):intervals.slice(inv).map(n=>root+n-12).concat(intervals.slice(0,inv).map(n=>root+n));}
 export function positions(pc,q,inv){if(qualities[q]?.freeOctaves)return [48+pc];return Array.from({length:37},(_,i)=>i+48).filter(root=>root%12===pc&&(q===undefined||notes(root,q,inv).every(n=>n>=48&&n<=84)));}
 export function shuffle(items,rng=Math.random){for(let i=items.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[items[i],items[j]]=[items[j],items[i]];}return items;}
+export function exerciseKind(stage){
+ return stage?.kind==='note'||stage?.items?.[0]?.kind==='note'?'note':'chord';
+}
 export function trainingItems(stage){
  if(stage.items)return stage.items;
  const items=[];

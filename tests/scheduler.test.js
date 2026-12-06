@@ -1,12 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Scheduler} from '../dist/scheduler.js';
 import {stages,trainingItems,positions} from '../dist/theory.js';
-test('historical snapshot and session-specific weakness use the four grades',()=>{
+test('historical snapshot and session-specific weakness use independent final outcomes',()=>{
  const stage=stages[0],id=trainingItems(stage)[0].id,history={[id]:[10,0,0,0]};
  const practice=new Scheduler(stage,{history}),challenge=new Scheduler(stage);
  assert.equal(practice.weight(id),12/14);assert.equal(challenge.weight(id),0);
  history[id][0]=0;assert.equal(practice.weight(id),12/14);
- for(const [score,expected] of [[.75,.125],[.5,.3125],[0,.65625],[1,.328125]]){
+ for(const [score,expected] of [[1,0],[0,.5],[0,.75],[1,.375]]){
   challenge.record(id,score);assert.equal(challenge.levels.get(id),expected);
  }
  assert.equal(new Scheduler(stage).weight(id),0);
