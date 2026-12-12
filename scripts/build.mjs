@@ -4,6 +4,9 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const root=new URL('../',import.meta.url);
 const git=args=>execFileSync('git',args,{cwd:fileURLToPath(root),encoding:'utf8'}).trim();
+const tips=readFileSync(new URL('dist/practice-tips.txt',root),'utf8').split(/\r?\n/).map(line=>line.trim());
+if(!tips.some(Boolean))throw Error('至少需要一条练琴提示语');
+tips.forEach((line,i)=>{if([...line].length>48)throw Error('练琴提示语第 '+(i+1)+' 行超过 48 字');});
 const revision=git(['rev-parse','--short=7','HEAD']);
 const changed=[...git(['diff','HEAD','--name-only']).split('\n'),...git(['ls-files','--others','--exclude-standard']).split('\n')];
 // Generated metadata alone must not turn the next identical build into a dev build.

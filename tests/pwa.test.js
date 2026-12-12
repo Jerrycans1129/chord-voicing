@@ -43,6 +43,7 @@ test('all install assets exist and manifest stays within deployment subdirectory
 test('subdirectory app opens offline; updates only remove this app’s old caches', async () => {
   const {handlers, stores, scope} = worker();
   await new Promise((resolve, reject) => handlers.install({waitUntil: p => p.then(resolve, reject)}));
+  assert.ok([...stores.values()][0].has(scope+'practice-tips.txt'));
   for (const url of [...stores.values()][0].keys()) {
     const path = new URL(url).pathname.replace('/chord-voicing/', '') || 'index.html';
     assert.ok(existsSync(new URL(`../dist/${path}`, import.meta.url)), path);

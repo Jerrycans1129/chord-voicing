@@ -1,7 +1,6 @@
 import {positions,qualities,shuffle} from './theory.js';
 import {prepareAttempt,targetForNote} from './judgment.js';
 
-// Previewable names and playable labels can differ, for example in 白加黑.
 // Keep the actual MIDI notes of an arpeggio until its candidate completes.
 export class LearningRecognizer {
  constructor(preview,pool){
@@ -20,7 +19,6 @@ export class LearningRecognizer {
    }
   }
   this.candidates=[...groups.values()];
-  this.mixed=new Set(preview.map(item=>item.q)).size>1;
   this.reset();
  }
  reset(){
