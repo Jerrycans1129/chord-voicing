@@ -1029,6 +1029,7 @@ test('training scope lists every playable spelling with its actual inversions',(
  for(const stage of theory.stages.filter(s=>s.route!=='learn')){
   run(`selectNode('${stage.id}');openPracticeSettings()`);
   nodes.get('scope-action').handlers.click();
+  assert.equal(nodes.get('scope-description').hidden,!stage.id.startsWith('sevenths-'));
   const notes=stage.kind==='note',actual=[];
   for(const row of nodes.get('scope-rows').children){
    const [label,positions]=row.children;
@@ -1359,7 +1360,7 @@ test('quality picker is finite and keeps curriculum order across momentum and bo
  picker.handlers.pointerup({pointerId:1,type:'pointerup'});
  assert.ok(run('qualityMotion.index>1'));
  run('now+=800;render(now);goQuality(200);now+=800;render(now)');
- assert.equal(run('learningState.q'),19);
+ assert.equal(run('learningState.q'),18);
  assert.equal(picker.dataset.expanded,'false');
  assert.equal(nodes.get('quality-track').children.length,20);
 });

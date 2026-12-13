@@ -1,6 +1,6 @@
 {
   "assertions": "passed",
-  "totalGenerated": 2460000,
+  "totalGenerated": 2940000,
   "runs": [
     {
       "stage": "learn-notes",
@@ -129,6 +129,69 @@
       "reviews": 6000
     },
     {
+      "stage": "quality-19",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-outer",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-inner",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-outer",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-inner",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-outer",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-inner",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-outer",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-inner",
+      "seed": 42,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
       "stage": "level-3-v2",
       "seed": 42,
       "mode": "challenge",
@@ -277,13 +340,6 @@
     },
     {
       "stage": "quality-18",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "quality-19",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
@@ -416,6 +472,69 @@
       "reviews": 6000
     },
     {
+      "stage": "quality-19",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-outer",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-inner",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-outer",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-inner",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-outer",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-inner",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-outer",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-inner",
+      "seed": 123456,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
       "stage": "level-3-v2",
       "seed": 123456,
       "mode": "challenge",
@@ -564,13 +683,6 @@
     },
     {
       "stage": "quality-18",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "quality-19",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
@@ -703,11 +815,74 @@
       "reviews": 6000
     },
     {
+      "stage": "quality-19",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-outer",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-uniform-inner",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-outer",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-white-inner",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-outer",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-black-inner",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-outer",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
+      "stage": "sevenths-b-inner",
+      "seed": 20261101,
+      "mode": "practice",
+      "cards": 20000,
+      "reviews": 6000
+    },
+    {
       "stage": "level-3-v2",
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5996
+      "reviews": 5998
     },
     {
       "stage": "level-3-v2",
@@ -777,7 +952,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5997
+      "reviews": 5996
     },
     {
       "stage": "level-5-v2",
@@ -791,7 +966,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5996
+      "reviews": 5995
     },
     {
       "stage": "level-6-v2",
@@ -851,13 +1026,6 @@
     },
     {
       "stage": "quality-18",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "quality-19",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,

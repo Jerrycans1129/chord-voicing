@@ -4,7 +4,7 @@ import {stages,curriculum,qualities,trainingItems,notes,positions,currentProgres
 const perfect={best:{stars:3}};
 test('recommend the first incomplete group or unfinished Level, in phase order',()=>{
  assert.equal(qualities.length,20);
- assert.deepEqual(curriculum.map(p=>[p.learn.length,p.train.length,p.challenge.length]),[[1,3,1],[2,5,1],[3,0,1],[6,0,1],[0,0,2],[9,0,0]]);
+ assert.deepEqual(curriculum.map(p=>[p.learn.length,p.train.length,p.challenge.length]),[[1,3,1],[2,5,1],[4,8,1],[6,0,1],[0,0,2],[8,0,0]]);
  const results={},completed={};
  const route=stages.filter(s=>s.route!=='learn');
  for(const stage of route){
@@ -23,6 +23,29 @@ test('five shape pools partition Level-2 by spelling and by physical voicing',()
  assert.deepEqual(groups.map(items=>items.length),[30,18,12,24,18]);
  assert.deepEqual(groups.map(items=>new Set(items.map(i=>[i.pc,i.q,i.inv].join())).size),[24,12,12,12,12]);
  assert.deepEqual(groups.flat().map(i=>i.id).sort(),trainingItems(curriculum[1].challenge[0]).map(i=>i.id).sort());
+});
+test('eight seventh groups partition Level-3 and preserve the Level-2 triad shapes',()=>{
+ const {learn,train,challenge:[level]}=curriculum[2];
+ assert.equal(level.name,'Level-3\n七和弦');
+ assert.deepEqual(learn.map(s=>s.id),['quality-4','quality-5','quality-6','quality-19']);
+ assert.equal(stages.filter(s=>s.id==='quality-19').length,1);
+ assert.equal(trainingItems(level).find(i=>i.id==='chord:C:19:0').label,'CmMaj7');
+ const groups=train.map(trainingItems);
+ assert.deepEqual(groups.map(g=>g.length),[40,40,24,24,48,48,24,24]);
+ assert.deepEqual(groups.map(g=>new Set(g.map(i=>[i.pc,i.q,i.inv].join())).size),[32,32,24,24,24,24,16,16]);
+ assert.deepEqual(groups.flat().map(i=>i.id).sort(),trainingItems(level).map(i=>i.id).sort());
+ for(const [index,items] of groups.entries()){
+  const base=curriculum[1].train[[0,2,3,4][Math.floor(index/2)]];
+  for(const q of [4,5,6,19])assert.equal(items.filter(i=>i.q===q).length,items.length/4);
+  for(const {pc,name,q,inv} of items){
+   assert.ok((index%2?[1,2]:[0,3]).includes(inv));
+   const triad=q===4||q===6?0:1;
+   assert.ok(base.items.some(i=>i.name===name&&i.q===triad));
+   const keys=notes(60+pc,q,inv);
+   keys.splice(3-inv,1);
+   assert.deepEqual(keys,notes(60+pc,triad,inv%3));
+  }
+ }
 });
 test('all voicings are sorted, unique, close-position and fit C3–C6 for every spelling',()=>{
  for(const stage of stages){
@@ -44,7 +67,7 @@ test('existing voicings and quality indices stay compatible',()=>{
 });
 test('comprehensive stages contain exactly their declared qualities',()=>{
  const levels=stages.filter(s=>s.comprehensive&&s.kind!=='note');
- assert.deepEqual(levels.map(s=>[...new Set(s.combos.map(c=>c.q))]),[[0,1],[4,5,6],[2,3,8,7,9,10],[0,1,4,5,6],[0,1,4,5,6,2,3,8,7,9,10]]);
+ assert.deepEqual(levels.map(s=>[...new Set(s.combos.map(c=>c.q))]),[[0,1],[4,5,6,19],[2,3,8,7,9,10],[0,1,4,5,6,19],[0,1,4,5,6,19,2,3,8,7,9,10]]);
  assert.deepEqual(levels.map(s=>s.id),['level-2','level-3-v2','level-4-v2','level-5-v2','level-6-v2']);
 });
 test('ninth chords have one free-octave node and roots only in the leftmost octave',()=>{

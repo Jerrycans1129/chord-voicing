@@ -20,7 +20,7 @@ export const qualities=[
  {name:'减七',suffix:'dim7',intervals:[0,3,6,9]},
  {name:'增三',suffix:'aug',intervals:[0,4,8]},
  {name:'小六',suffix:'m6',intervals:[0,3,7,9]},
- {name:'小大七',suffix:'m(maj7)',intervals:[0,3,7,11]}
+ {name:'小大七',suffix:'mMaj7',intervals:[0,3,7,11]}
 ];
 const noteChildren=[
  {id:'notes-two',kind:'note',name:'2个黑键',pcs:[1,3]},
@@ -32,7 +32,7 @@ const chordChildren=qualities.map((quality,q)=>{
  const order=Array.from({length:quality.intervals.length-1},(_,i)=>i+1).concat(0);
  return {id:`quality-${q}`,kind:'quality',name:quality.name,combos:order.map(inv=>({q,inv})),mixed:true};
 });
-const coreTriads=[0,1],coreSevenths=[4,5,6],colors=[2,3,8,7,9,10];
+const coreTriads=[0,1],coreSevenths=[4,5,6,19],colors=[2,3,8,7,9,10];
 const core=[...coreTriads,...coreSevenths];
 const chordNode=q=>({...chordChildren[q],name:qualities[q].name+'和弦'});
 function mixedLevel(level,title,qs){
@@ -44,24 +44,41 @@ const noteMix={id:'notes-all',name:'Level-1\n全部12个键',kind:'note',pcs:Arr
 const allPositions=[0,1,2], inversions=[1,2];
 const whiteRoots=[[0,1],[2,0],[4,0],[5,1],[7,1],[9,0]];
 const blackRoots=[[1,0],[1,1],[3,0],[6,1],[8,0],[8,1]];
-function shape(id,name,chords,positions){
+const uniformTriads=[[0,0],[2,1],[4,1],[5,0],[7,0],[9,1],[3,1],[6,0]];
+const bTriads=[[11,0],[11,1],[10,0],[10,1]];
+function shape(id,name,chords,positions,description){
  const items=chords.flatMap(([pc,q])=>trainingItems({pcs:[pc],combos:positions.map(inv=>({q,inv}))}));
- return {id:'triads-'+id,name,items};
+ return {id,name,items,description};
 }
 const shapes=[
- shape('uniform','全白全黑',[[0,0],[2,1],[4,1],[5,0],[7,0],[9,1],[3,1],[6,0]],allPositions),
- shape('root','原位',[...blackRoots,...whiteRoots],[0]),
- shape('white','白加黑',whiteRoots,inversions),
- shape('black','黑加白',blackRoots,inversions),
- shape('b','B和B♭',[[11,0],[11,1],[10,0],[10,1]],allPositions)
+ shape('triads-uniform','全白全黑',uniformTriads,allPositions),
+ shape('triads-root','原位',[...blackRoots,...whiteRoots],[0]),
+ shape('triads-white','白加黑',whiteRoots,inversions),
+ shape('triads-black','黑加白',blackRoots,inversions),
+ shape('triads-b','B和B♭',bTriads,allPositions)
+];
+// Removing the seventh leaves a root-position triad in positions 0 and 3.
+function seventhShapes(id,name,triads){
+ const chords=triads.flatMap(([pc,q])=>(q===0?[4,6]:[5,19]).map(quality=>[pc,quality]));
+ return [
+  ['outer','原位·三转',[0,3],'七音在最右或最左，保留三和弦原位。'],
+  ['inner','一转·二转',[1,2],'七音在中间，保留三和弦第一或第二转位。']
+ ].map(([part,label,positions,hint])=>shape('sevenths-'+id+'-'+part,name+'\n'+label,chords,positions,
+  '按去掉七音后的三和弦手型分组。'+hint));
+}
+const seventhGroups=[
+ ...seventhShapes('uniform','同色三和弦',uniformTriads),
+ ...seventhShapes('white','白加黑',whiteRoots),
+ ...seventhShapes('black','黑加白',blackRoots),
+ ...seventhShapes('b','B和B♭',bTriads)
 ];
 export const curriculum=[
  {learn:[{...noteMix,id:'learn-notes',name:'单音',comprehensive:false}],train:noteChildren,challenge:[noteMix]},
  {learn:coreTriads.map(chordNode),train:shapes,challenge:[mixedLevel(2,'核心三和弦',coreTriads)]},
- {learn:coreSevenths.map(chordNode),train:[],challenge:[mixedLevel(3,'核心七和弦',coreSevenths)]},
+ {learn:coreSevenths.map(chordNode),train:seventhGroups,challenge:[mixedLevel(3,'七和弦',coreSevenths)]},
  {learn:colors.map(chordNode),train:[],challenge:[mixedLevel(4,'色彩和弦',colors)]},
  {learn:[],train:[],challenge:[mixedLevel(5,'核心和弦综合',core),mixedLevel(6,'基础和弦综合',[...core,...colors])]},
- {learn:[11,12,13,14,15,16,17,18,19].map(chordNode),train:[],challenge:[]}
+ {learn:[11,12,13,14,15,16,17,18].map(chordNode),train:[],challenge:[]}
 ];
 export const routes=['learn','train','challenge'];
 export const stages=curriculum.flatMap(phase=>routes.flatMap(route=>phase[route].map(node=>Object.assign(node,{route}))));

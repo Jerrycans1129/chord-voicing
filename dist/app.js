@@ -29,7 +29,9 @@ for(const stage of stages){
  const record=read(recordKey('practice-'+stage.id),null);
  if(record&&(record.accuracy===null||Number.isFinite(record.accuracy)&&record.accuracy>=0&&record.accuracy<=1))completed[stage.id]=record;
 }
-const catalogue=stages.filter(stage=>stage.kind==='quality').flatMap(stage=>trainingItems(stage).sort((a,b)=>a.pc-b.pc||names[a.pc].indexOf(a.name)-names[b.pc].indexOf(b.name)||a.inv-b.inv));
+const qualityStages=stages.filter(stage=>stage.kind==='quality');
+const qualityOrder=qualityStages.map(stage=>stage.combos[0].q);
+const catalogue=qualityStages.flatMap(stage=>trainingItems(stage).sort((a,b)=>a.pc-b.pc||names[a.pc].indexOf(a.name)-names[b.pc].indexOf(b.name)||a.inv-b.inv));
 const history=Object.create(null);
 let tips=['慢练！慢练！慢练！'];
 if(globalThis.fetch)fetch('./practice-tips.txt').then(response=>{
@@ -1054,7 +1056,7 @@ function startLearning(stage=stages[stageIndex]){
  openLearning(item.q,item.pc,item.inv??0,names[item.pc].indexOf(item.name));
 }
 function openLearning(q,pc,inv,spelling){
- const kinds=q===undefined?[]:stages.filter(s=>s.kind==='quality').map(s=>s.combos[0].q);
+ const kinds=q===undefined?[]:qualityOrder;
  learningState={q,pc,inv,spelling,kinds,active:false,tags:[]};
  isolateMidiInput();configureLearningRecognizer();
  learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
@@ -1141,6 +1143,8 @@ $('scope-action').addEventListener('click',()=>{
  }
  const note=stage.kind==='note';
  $('scope-title').textContent=stage.name.replace(/\n/g,' ')+(stage.items?'手型说明':'范围说明');
+ $('scope-description').hidden=!stage.description;
+ $('scope-description').textContent=stage.description??'';
  $('scope-name').textContent=note?'音名':'和弦';
  $('scope-position').hidden=note;
  const rows=[];
@@ -1391,7 +1395,7 @@ function updateFreeNext(){
  $('free-next').textContent=freeSelection.size<4?`训练（${freeSelection.size}/4）`:`训练（${freeSelection.size}）`;
 }
 function setupPracticeControls(){
- $('free-quality').replaceChildren(option('','全部和弦'),...qualities.map((q,i)=>option(i,q.name)));
+ $('free-quality').replaceChildren(option('','全部和弦'),...qualityOrder.map(q=>option(q,qualities[q].name)));
  $('free-inv').replaceChildren(option('','全部转位'),...inversionNames.map((name,i)=>option(i,name)));
  $('free-action').addEventListener('click',()=>{
   for(const item of catalogue)history[item.id]=countsFor(item.id);

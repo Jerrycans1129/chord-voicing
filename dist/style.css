@@ -77,6 +77,8 @@ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);margin
 
 .learn .route-node{min-height:0}
 .learn .route-dot{width:100%;height:auto;min-height:44px;padding:6px 5px 10px;border-radius:12px}
+.train [data-id^="sevenths-"] .route-dot{padding:0;min-width:60px;min-height:60px}
+.train [data-id^="sevenths-"] .route-name{white-space:pre;letter-spacing:0;font-size:clamp(10px,calc(var(--node-size) * .16),13px)}
 .challenge .route-name{white-space:pre;letter-spacing:0;font-size:clamp(10px,calc(var(--node-size) * .17),14px)}
 .route-node[data-comprehensive=true] .route-dot{width:calc(var(--node-size) + 10px);height:calc(var(--node-size) + 10px);border-color:#819674;background-color:#314536}
 .route-dot{position:relative}
@@ -174,6 +176,7 @@ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);margin
 }
 #settings-toggle{width:46px;height:40px;min-height:36px;display:grid;place-items:center;padding:6px;background:transparent}
 .report-icon{display:block;width:19px;height:23px;border:1.8px solid currentColor;border-radius:3px;background:repeating-linear-gradient(to bottom,currentColor 0 1px,transparent 1px 5px) center / 10px 11px no-repeat}
+#scope-description{margin:0 0 10px;font-size:14px;line-height:1.5}
 #scope-dialog[open]{display:flex;flex-direction:column}
 #settings-toggle::after{content:"";position:absolute;right:3px;bottom:4px;width:9px;height:9px;border:2px solid #172321;border-radius:50%;background:#f47676}
 #settings-toggle[data-connected=true]::after{background:#8cda79}
