@@ -77,3 +77,24 @@ test('ninths share the training target keys, and exact in-pool labels beat ambig
  const limited=new LearningRecognizer(both,both.filter(i=>i.label==='Gsus4'));
  assert.equal(limited.match([60,62,67],undefined,{q:3,pc:0}).tags[0].label,'Gsus4');
 });
+
+test('answer recognition consumes shared notes while keeping extensions, actual held keys and aliases',()=>{
+ const recognizer=id=>new PracticeRecognizer(trainingItems(stages.find(stage=>stage.id===id)));
+ const play=(r,keys)=>keys.reduce((_,key)=>r.attack(key,[key]),[]).map(i=>i.label);
+ for(const [stage,keys,extra,label] of [
+  ['triads-uniform',[60,64,67],71,'C'],
+  ['sevenths-uniform-outer',[70,60,64,67],57,'C7'],
+  ['level-5-v2',[70,60,64,67],57,'C7']
+ ]){
+  const r=recognizer(stage);
+  assert.ok(play(r,keys).includes(label));
+  assert.deepEqual(play(r,[extra]),[]);
+ }
+ const mixed=recognizer('level-5-v2');
+ assert.deepEqual(play(mixed,[60,64,67]),['C']);
+ assert.deepEqual(play(mixed,[70]),['C7']);
+ const triads=recognizer('triads-uniform');
+ play(triads,[60,64,67]);
+ assert.deepEqual(triads.attack(71,[64,67,71]).map(c=>c.label),['Em']);
+ assert.deepEqual(play(recognizer('quality-0'),[61,65,68]).sort(),['C♯','D♭']);
+});

@@ -1,4 +1,4 @@
-export const VERSION='0.6.0';
+export const VERSION='0.7.0';
 export const TOTAL_SECONDS=600;
 export const PRACTICE_SECONDS=1800;
 export const tempoRange=kind=>kind==='note'?[30,120]:[40,180];

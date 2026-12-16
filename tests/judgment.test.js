@@ -1,6 +1,25 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prepareAttempt,stampBoundaries,attackTargets,applyAttack,isCorrect,canSettle,activeQuestionIndex} from '../dist/judgment.js';
+import {prepareAttempt,stampBoundaries,attackTargets,applyAttack,applyStudyInput,isCorrect,canSettle,activeQuestionIndex} from '../dist/judgment.js';
+import {stages,trainingItems,positions} from '../dist/theory.js';
 function pair(){return [prepareAttempt({kind:'chord',root:60,q:0,inv:0}),prepareAttempt({kind:'chord',root:57,q:1,inv:0})];}
+test('each distinct adjacent study voicing triggers exactly one transition and leaves A red',()=>{
+ for(const stage of stages.filter(s=>s.route==='train')){
+  const cards=trainingItems(stage).flatMap(item=>positions(item.pc,item.q,item.inv).map(root=>prepareAttempt({...item,root})));
+  for(const current of cards)for(const next of cards){
+   if(current.root===next.root)continue;
+   current.hits.clear();next.hits.clear();
+   for(const note of current.targets)assert.equal(applyStudyInput(current,next,note),false);
+   assert.equal(current.feedback,'correct');
+   assert.equal(next.hits.size,0);
+   for(const [i,note] of next.targets.entries()){
+    assert.equal(applyStudyInput(current,next,note),i===next.targets.length-1);
+   }
+   assert.equal(current.feedback,'wrong');
+   assert.equal(next.feedback,'correct');
+   assert.equal(next.hits.size,0);
+  }
+ }
+});
 test('arpeggios accumulate every target and a wrong note requires a fresh complete answer',()=>{
  const [c]=pair();assert.equal(isCorrect(c),false);applyAttack(c,67);applyAttack(c,60);applyAttack(c,60);assert.equal(isCorrect(c),false);
  applyAttack(c,64);assert.equal(isCorrect(c),true);applyAttack(c,61);assert.equal(isCorrect(c),false);assert.equal(c.feedback,'wrong');applyAttack(c,64);assert.equal(c.feedback,'wrong');

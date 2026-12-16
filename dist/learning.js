@@ -43,7 +43,7 @@ export class LearningRecognizer {
    });
    matches.push({pc,q,inv:tags[0]?.inv??tones.indexOf(Math.min(...played)%12),tags,inHand,size:tones.length});
   }
-  if(note!==undefined&&matches.length){
+  if(matches.length){
    const finished=new Set(matches.map(match=>match.q));
    for(const candidate of this.candidates)if(finished.has(candidate.q))candidate.hits.clear();
   }
@@ -73,20 +73,31 @@ export class PracticeRecognizer {
   for(const group of this.groups){group.hits.clear();group.bass=Infinity;}
  }
  attack(note,held){
-  const matches=[];
+  const matches=[],completed=[];
   for(const group of this.groups){
    const {tones,hits}=group;
    if(!tones.includes(note%12)){hits.clear();group.bass=Infinity;continue;}
    hits.add(note%12);group.bass=Math.min(group.bass,note);
-   if(held.some(key=>!tones.includes(key%12)))continue;
+   if(held.some(key=>!tones.includes(key%12))){
+    if(hits.size===tones.length){hits.clear();group.bass=Infinity;}
+    continue;
+   }
    if(tones.every(pc=>held.some(key=>key%12===pc))){
     group.bass=Math.min(...held);
     for(const pc of tones)hits.add(pc);
    }
    if(hits.size!==tones.length)continue;
    const inv=tones.indexOf(group.bass%12);
-   matches.push(...group.items.filter(item=>item.kind==='note'||item.inv===inv));
+   const labels=group.items.filter(item=>item.kind==='note'||item.inv===inv);
+   if(labels.length){matches.push(...labels);completed.push(tones);}
    hits.clear();group.bass=Infinity;
+  }
+  // Finish all interpretations of this attack together. Only a strict
+  // extension (e.g. C followed by B-flat for C7) may reuse an arpeggio.
+  if(completed.length)for(const group of this.groups){
+   if(!group.hits.size)continue;
+   if(completed.every(tones=>group.tones.length>tones.length&&tones.every(pc=>group.tones.includes(pc))))continue;
+   group.hits.clear();group.bass=Infinity;
   }
   return matches;
  }

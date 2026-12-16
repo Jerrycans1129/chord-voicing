@@ -98,6 +98,9 @@ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);margin
 
 #training-header{position:absolute;top:13px;left:10px;right:10px;z-index:4;pointer-events:none;color:#e2f4cf;font-size:clamp(15px,2vw,26px);font-weight:500;line-height:1.3;opacity:.75}
 #training-name{display:block;width:max-content;max-width:calc(50% - 52px);overflow-wrap:anywhere}
+#session-exit{pointer-events:auto;position:absolute;left:-8px;top:calc(.65 * clamp(15px,2vw,26px) - 19px);width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0;background:transparent;color:inherit;opacity:.68}
+#session-exit:hover,#session-exit:focus-visible{opacity:1}
+#session-exit:not([hidden])+#training-name{margin-left:36px;max-width:calc(50% - 78px)}
 #training-time{position:absolute;top:0;left:50%;transform:translateX(-50%);font-variant-numeric:tabular-nums}
 #training-name,#training-time{padding:3px 6px;background:transparent}
 

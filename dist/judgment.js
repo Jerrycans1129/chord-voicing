@@ -41,7 +41,6 @@ export function applyAttack(card,note,held=[]){
  const wasCorrect=isCorrect(card);
  const target=targetForNote(card,note);
  if(target===undefined){
-  card.hits.clear();
   card.wrong=true;
  }else{
   card.hits.add(target);
@@ -49,9 +48,28 @@ export function applyAttack(card,note,held=[]){
   card.wrong=held.some(n=>targetForNote(card,n)===undefined);
  }
  if(card.wrong){
+  // A complete chord with an extra key held is also a failed attempt.
+  card.hits.clear();
   if(wasCorrect)card.lostCorrect=true;
   card.feedback=card.kind==='note'&&!card.practiceClosed?'waiting':'wrong';
- }else card.feedback='correct';
+ }else{
+  card.feedback='correct';
+  return true;
+ }
+}
+// A controls the visible feedback. B only listens once A has landed.
+// Finish each repetition with fresh accumulators, retaining A's colour.
+export function applyStudyInput(current,next,note,held=[]){
+ const matched=applyAttack(current,note,held);
+ if(current.wrong)current.feedback='wrong';
+ if(matched){
+  current.hits.clear();
+  next?.hits.clear();
+  return false;
+ }
+ if(!next||!applyAttack(next,note,held))return false;
+ next.hits.clear();
+ return true;
 }
 export function practiceBlockedIndex(cards,progress,spacing=1){
  const index=indexAtLine(progress,spacing)-1,card=cards[index];

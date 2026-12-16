@@ -7,6 +7,7 @@ export const barSeconds=bpm=>240/bpm;
 export const entryProgress=(index,spacing=1)=>2+index*spacing;
 export const indexAtLine=(progress,spacing=1)=>Math.floor((progress-2+EPSILON)/spacing);
 export function stopProgress(cards,mode,spacing=1,progress=0){
+ if(mode==='study')return entryProgress(1,spacing);
  if(mode!=='practice')return Infinity;
  for(let i=Math.max(0,indexAtLine(progress,spacing)-1);i<cards.length;i++){
   if(!cards[i].practicePassed)return entryProgress(i+1,spacing);

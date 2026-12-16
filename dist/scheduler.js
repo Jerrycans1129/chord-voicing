@@ -2,9 +2,10 @@ import {trainingItems,positions,shuffle} from './theory.js';
 import {historyStats} from './scoring.js';
 
 export class Scheduler{
- constructor(stage,{history=null,rng=Math.random}={}){
+ constructor(stage,{history=null,rng=Math.random,balancedOnly=false}={}){
+  this.balancedOnly=balancedOnly;
   this.items=stage.items??trainingItems(stage);
-  this.history=new Map(this.items.map(item=>[item.id,history?historyStats(history[item.id]).weakness:0]));
+  this.history=new Map(balancedOnly?[]:this.items.map(item=>[item.id,history?historyStats(history[item.id]).weakness:0]));
   this.levels=new Map();
   this.positions=new Map(this.items.map(item=>[item.id,stage.roots?.get(item.id)??positions(item.pc,item.q,item.inv)]));
   this.rng=rng;this.slots=[];this.bag=[];this.rootBags=new Map();this.lastSeen=new Map();this.index=0;this.lastRoot=null;
@@ -15,8 +16,8 @@ export class Scheduler{
  }
  weight(id){return this.history.get(id)+2*(this.levels.get(id)??0);}
  next(){
-  if(!this.slots.length)this.slots=shuffle([false,false,false,false,false,false,false,true,true,true],this.rng);
-  const reviewSlot=this.slots.pop();
+  if(!this.balancedOnly&&!this.slots.length)this.slots=shuffle([false,false,false,false,false,false,false,true,true,true],this.rng);
+  const reviewSlot=!this.balancedOnly&&this.slots.pop();
   const eligible=item=>this.positions.get(item.id).some(root=>root!==this.lastRoot);
   let item,source='balanced';
   if(reviewSlot){

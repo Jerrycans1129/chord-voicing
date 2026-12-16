@@ -30,3 +30,23 @@ test('single legal position works even for four distinct selections sharing a ba
  const seen=new Set();for(let i=0;i<100;i++){const card=s.next();assert.equal(card.root,49);seen.add(card.id);}
  assert.equal(seen.size,4);
 });
+
+test('study uses complete balanced bags with no historical or session reinforcement',()=>{
+ for(const stage of stages.filter(s=>s.route==='train')){
+  const items=trainingItems(stage);
+  const s=new Scheduler(stage,{balancedOnly:true,history:{[items[0].id]:[50,0,0,0]}});
+  let last=null;
+  for(let cycle=0;cycle<5;cycle++){
+   const ids=new Set();
+   for(let i=0;i<items.length;i++){
+    const card=s.next();
+    assert.equal(card.reviewSlot,false);
+    assert.equal(card.source,'balanced');
+    assert.notEqual(card.root,last);
+    ids.add(card.id);last=card.root;s.record(card.id,0);
+   }
+   assert.equal(ids.size,items.length);
+  }
+  assert.equal(s.history.size,0);assert.equal(s.levels.size,0);
+ }
+});
