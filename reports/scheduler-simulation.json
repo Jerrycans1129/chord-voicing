@@ -1,6 +1,6 @@
 {
   "assertions": "passed",
-  "totalGenerated": 2940000,
+  "totalGenerated": 2700000,
   "runs": [
     {
       "stage": "learn-notes",
@@ -136,56 +136,28 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-outer",
+      "stage": "sevenths-inv-0",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-inner",
+      "stage": "sevenths-inv-1",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-outer",
+      "stage": "sevenths-inv-2",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-inner",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-outer",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-inner",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-outer",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-inner",
+      "stage": "sevenths-inv-3",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
@@ -479,56 +451,28 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-outer",
+      "stage": "sevenths-inv-0",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-inner",
+      "stage": "sevenths-inv-1",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-outer",
+      "stage": "sevenths-inv-2",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-inner",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-outer",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-inner",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-outer",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-inner",
+      "stage": "sevenths-inv-3",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
@@ -822,56 +766,28 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-outer",
+      "stage": "sevenths-inv-0",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-uniform-inner",
+      "stage": "sevenths-inv-1",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-outer",
+      "stage": "sevenths-inv-2",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,
       "reviews": 6000
     },
     {
-      "stage": "sevenths-white-inner",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-outer",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-black-inner",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-outer",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-b-inner",
+      "stage": "sevenths-inv-3",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,

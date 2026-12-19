@@ -83,7 +83,7 @@ test('answer recognition consumes shared notes while keeping extensions, actual 
  const play=(r,keys)=>keys.reduce((_,key)=>r.attack(key,[key]),[]).map(i=>i.label);
  for(const [stage,keys,extra,label] of [
   ['triads-uniform',[60,64,67],71,'C'],
-  ['sevenths-uniform-outer',[70,60,64,67],57,'C7'],
+  ['sevenths-inv-0',[70,60,64,67],71,'C7'],
   ['level-5-v2',[70,60,64,67],57,'C7']
  ]){
   const r=recognizer(stage);

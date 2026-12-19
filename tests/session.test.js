@@ -236,6 +236,26 @@ test('startup recommends only a training node without selecting either route',()
  run('complete()');assert.equal(run("results['notes-all']"),undefined);
  assert.equal(run("results['quality-8']"),undefined);
 });
+test('seventh positions track completion separately while retaining item history and Level-3 stars',()=>{
+ const records=new Map([
+  ['voicing-records-generation','"routes-v1"'],
+  ['voicing-routes-v1-practice-sevenths-uniform-outer','{"accuracy":1}'],
+  ['voicing-routes-v1-history-chord:C:4:0','[6,0,0,0]'],
+  ['voicing-routes-v1-level-stars','{"level-3-v2":2.5}']
+ ]);
+ const localStorage={getItem:k=>records.get(k),setItem:(k,v)=>records.set(k,v),removeItem:k=>records.delete(k)};
+ const {run}=session({localStorage});
+ assert.equal(run("stageButtons.get('sevenths-inv-0').attributes['aria-label']"),'七和弦原位');
+ assert.equal(run("completed['sevenths-inv-0']"),undefined);
+ run("selectNode('sevenths-inv-0');startMode('practice')");
+ assert.equal(run("scheduler.history.get('chord:C:4:0')"),.8);
+ run("sessionSeconds=PRACTICE_SECONDS;run.correct=run.total=1;complete()");
+ const restored=session({localStorage});
+ assert.equal(restored.run("completed['sevenths-inv-0'].accuracy"),1);
+ assert.equal(restored.run("completed['sevenths-inv-3']"),undefined);
+ assert.equal(restored.run("results['level-3-v2'].best.stars"),2.5);
+ assert.ok(records.has('voicing-routes-v1-practice-sevenths-uniform-outer'));
+});
 test('tail cards must touch strictly before the deadline at every tempo',()=>{
  for(const bpm of [40,60,90,120,140]){
   const {run}=session();run(`bpm=${bpm};play();now=580000;render(now)`);
@@ -1468,18 +1488,18 @@ test('training-node learning requires a MIDI device but the existing learning ro
 
 test('study waits even after success, accepts fresh A repetitions and fades A red on B without counting in',async()=>{
  const {run,send}=midiSession();await run('connectMidi()');
- run("selectNode('sevenths-uniform-outer');practiceSettings.bpm=120;startLearning();cards[0].targets=[60,64,67,70];cards[1].targets=[57,60,64,67];const a=cards[0],b=cards[1],el=elements[0]");
+ run("selectNode('sevenths-inv-0');practiceSettings.bpm=120;startLearning();cards[0].targets=[60,64,67,70];cards[1].targets=[60,64,67,71];const a=cards[0],b=cards[1],el=elements[0]");
  const play=keys=>{for(const n of keys){send([144,n,90]);send([128,n,0]);}};
- run('now=2200;render(now)');play([57,60,64,67]);
+ run('now=2200;render(now)');play([71,60,64,67]);
  assert.ok(run('cards[0]===a&&b.hits.size===0'));
  play([60,64,67,70]);run('now=4100;render(now)');
  assert.ok(run("frozenIndex()===0&&a.feedback==='correct'&&a.hits.size===0"));
  play([59]);assert.equal(run('el.dataset.feedback'),'wrong');
  play([70,60,64,67]);assert.equal(run('el.dataset.feedback'),'correct');
- play([57]);assert.ok(run("cards[0]===a&&el.dataset.feedback==='wrong'"));
+ play([71]);assert.ok(run("cards[0]===a&&el.dataset.feedback==='wrong'"));
  // Lead with A's exclusive note to cancel the newly started B arpeggio.
  play([70,60,64,67]);assert.equal(run('el.dataset.feedback'),'correct');
- play([60,64,67,57]);
+ play([60,64,67,71]);
  assert.ok(run("cards[0]===b&&el.dataset.feedback==='wrong'&&!practiceCountIn&&elapsed===2"));
  run('now+=1000;render(now)');
  assert.ok(run("elapsed===2.5&&elements[0].dataset.feedback==='correct'"));

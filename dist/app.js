@@ -1,5 +1,5 @@
 import {LearningRecognizer,PracticeRecognizer} from './learning.js';
-import {stages,names,qualities,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle} from './theory.js';
+import {stages,names,qualities,inversionNames,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
 import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,masteryPercent,historyStats,normalizeBpm,tempoRange,createRun,calculateScore,cleanResults} from './scoring.js';
@@ -41,7 +41,6 @@ if(globalThis.fetch)fetch('./practice-tips.txt').then(response=>{
  .catch(error=>console.warn('使用备用练琴提示语',error));
 let selection=null,sessionStage=null,practiceSource=null;
 const freeSelection=new Set();
-const inversionNames=['原位','第一转位','第二转位','第三转位'];
 function countsFor(id){
  const counts=read(recordKey('history-'+id),history[id]);
  return historyStats(counts).total?counts:[0,0,0,0];
@@ -392,7 +391,7 @@ function updateRoute(){
   const record=completed[stage.id],rate=record?.accuracy;
   button.dataset.grade=Number.isFinite(rate)?(record.grade??colorFor(rate*100)):'';
   const completion=record?' · 专注训练已完成'+(Number.isFinite(rate)?' '+percent(rate):''):'';
-  button.setAttribute('aria-label',stage.name+completion+(stage===recommended?' · 推荐练习':''));
+  button.setAttribute('aria-label',(stage.ariaLabel??stage.name)+completion+(stage===recommended?' · 推荐练习':''));
   if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
  }
  for(const [id,route] of [['learn-action','learn'],['challenge-action','challenge']]){

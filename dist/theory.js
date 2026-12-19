@@ -33,6 +33,7 @@ const chordChildren=qualities.map((quality,q)=>{
  return {id:`quality-${q}`,kind:'quality',name:quality.name,combos:order.map(inv=>({q,inv})),mixed:true};
 });
 const coreTriads=[0,1],coreSevenths=[4,5,6,19],colors=[2,3,8,7,9,10];
+export const inversionNames=['原位','第一转位','第二转位','第三转位'];
 const core=[...coreTriads,...coreSevenths];
 const chordNode=q=>({...chordChildren[q],name:qualities[q].name+'和弦'});
 function mixedLevel(level,title,qs){
@@ -46,9 +47,9 @@ const whiteRoots=[[0,1],[2,0],[4,0],[5,1],[7,1],[9,0]];
 const blackRoots=[[1,0],[1,1],[3,0],[6,1],[8,0],[8,1]];
 const uniformTriads=[[0,0],[2,1],[4,1],[5,0],[7,0],[9,1],[3,1],[6,0]];
 const bTriads=[[11,0],[11,1],[10,0],[10,1]];
-function shape(id,name,chords,positions,description){
+function shape(id,name,chords,positions){
  const items=chords.flatMap(([pc,q])=>trainingItems({pcs:[pc],combos:positions.map(inv=>({q,inv}))}));
- return {id,name,items,description};
+ return {id,name,items};
 }
 const shapes=[
  shape('triads-uniform','全白全黑',uniformTriads,allPositions),
@@ -57,21 +58,11 @@ const shapes=[
  shape('triads-black','黑加白',blackRoots,inversions),
  shape('triads-b','B和B♭',bTriads,allPositions)
 ];
-// Removing the seventh leaves a root-position triad in positions 0 and 3.
-function seventhShapes(id,name,triads){
- const chords=triads.flatMap(([pc,q])=>(q===0?[4,6]:[5,19]).map(quality=>[pc,quality]));
- return [
-  ['outer','原位·三转',[0,3],'七音在最右或最左，保留三和弦原位。'],
-  ['inner','一转·二转',[1,2],'七音在中间，保留三和弦第一或第二转位。']
- ].map(([part,label,positions,hint])=>shape('sevenths-'+id+'-'+part,name+'\n'+label,chords,positions,
-  '按去掉七音后的三和弦手型分组。'+hint));
-}
-const seventhGroups=[
- ...seventhShapes('uniform','同色三和弦',uniformTriads),
- ...seventhShapes('white','白加黑',whiteRoots),
- ...seventhShapes('black','黑加白',blackRoots),
- ...seventhShapes('b','B和B♭',bTriads)
-];
+const seventhGroups=inversionNames.map((name,inv)=>({
+ id:`sevenths-inv-${inv}`,name,ariaLabel:'七和弦'+name,
+ combos:coreSevenths.map(q=>({q,inv})),
+ description:`练习属七、小七、大七和小大七，最低音为${['根音','三音','五音','七音'][inv]}。`
+}));
 export const curriculum=[
  {learn:[{...noteMix,id:'learn-notes',name:'单音',comprehensive:false}],train:noteChildren,challenge:[noteMix]},
  {learn:coreTriads.map(chordNode),train:shapes,challenge:[mixedLevel(2,'核心三和弦',coreTriads)]},
