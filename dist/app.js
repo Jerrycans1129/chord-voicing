@@ -1151,8 +1151,6 @@ $('scope-action').addEventListener('click',()=>{
  }
  const note=stage.kind==='note';
  $('scope-title').textContent=stage.name.replace(/\n/g,' ')+(stage.items?'手型说明':'范围说明');
- $('scope-description').hidden=!stage.description;
- $('scope-description').textContent=stage.description??'';
  $('scope-name').textContent=note?'音名':'和弦';
  $('scope-position').hidden=note;
  const rows=[];

@@ -236,25 +236,47 @@ test('startup recommends only a training node without selecting either route',()
  run('complete()');assert.equal(run("results['notes-all']"),undefined);
  assert.equal(run("results['quality-8']"),undefined);
 });
-test('seventh positions track completion separately while retaining item history and Level-3 stars',()=>{
+test('merging seventh inversions keeps root progress, item history and Level-3 stars',()=>{
  const records=new Map([
   ['voicing-records-generation','"routes-v1"'],
   ['voicing-routes-v1-practice-sevenths-uniform-outer','{"accuracy":1}'],
+  ['voicing-routes-v1-practice-sevenths-inv-0','{"accuracy":0.9,"grade":"yellow"}'],
+  ...[1,2,3].map(inv=>['voicing-routes-v1-practice-sevenths-inv-'+inv,'{"accuracy":1}']),
   ['voicing-routes-v1-history-chord:C:4:0','[6,0,0,0]'],
+  ['voicing-routes-v1-history-chord:C:4:2','[0,0,0,6]'],
   ['voicing-routes-v1-level-stars','{"level-3-v2":2.5}']
  ]);
  const localStorage={getItem:k=>records.get(k),setItem:(k,v)=>records.set(k,v),removeItem:k=>records.delete(k)};
  const {run}=session({localStorage});
- assert.equal(run("stageButtons.get('sevenths-inv-0').attributes['aria-label']"),'七和弦原位');
- assert.equal(run("completed['sevenths-inv-0']"),undefined);
+ assert.match(run("stageButtons.get('sevenths-inv-0').attributes['aria-label']"),/^七和弦7音在远端 · 专注训练已完成/);
+ assert.equal(run("stageButtons.get('sevenths-inv-0').dataset.grade"),'yellow');
+ assert.equal(run("stageButtons.get('sevenths-inversions').attributes['aria-label']"),'七和弦7音在近端');
+ assert.equal(run("completed['sevenths-inversions']"),undefined);
  run("selectNode('sevenths-inv-0');startMode('practice')");
  assert.equal(run("scheduler.history.get('chord:C:4:0')"),.8);
+ run("complete();selectNode('sevenths-inversions');startMode('practice')");
+ assert.equal(run("scheduler.history.get('chord:C:4:2')"),.2);
  run("sessionSeconds=PRACTICE_SECONDS;run.correct=run.total=1;complete()");
  const restored=session({localStorage});
- assert.equal(restored.run("completed['sevenths-inv-0'].accuracy"),1);
- assert.equal(restored.run("completed['sevenths-inv-3']"),undefined);
+ assert.equal(restored.run("completed['sevenths-inv-0'].accuracy"),.9);
+ assert.equal(restored.run("completed['sevenths-inversions'].accuracy"),1);
+ for(const inv of [1,2,3]){
+  assert.equal(restored.run('stageButtons').has('sevenths-inv-'+inv),false);
+  assert.equal(records.get('voicing-routes-v1-practice-sevenths-inv-'+inv),'{"accuracy":1}');
+ }
  assert.equal(restored.run("results['level-3-v2'].best.stars"),2.5);
  assert.ok(records.has('voicing-routes-v1-practice-sevenths-uniform-outer'));
+});
+test('a clean 30-minute inversion session at 60 BPM covers all spellings by 19:40',()=>{
+ const {run}=session();
+ run(`selectNode('sevenths-inversions');practiceSettings.bpm=60;startMode('practice');
+  for(let i=0;i<449;i++){
+   now+=4000;render(now);
+   for(const key of cards[i].targets)judgeMidi(key);
+  }
+  now+=4000;render(now)`);
+ assert.ok(run('finished&&run.correct===449&&run.total===449'));
+ assert.equal(run('new Set(cards.filter(c=>c.endAt<=1180).map(c=>c.id)).size'),204);
 });
 test('tail cards must touch strictly before the deadline at every tempo',()=>{
  for(const bpm of [40,60,90,120,140]){
@@ -1079,7 +1101,10 @@ test('training scope lists every playable spelling with its actual inversions',(
  for(const stage of theory.stages.filter(s=>s.route!=='learn')){
   run(`selectNode('${stage.id}');openPracticeSettings()`);
   nodes.get('scope-action').handlers.click();
-  assert.equal(nodes.get('scope-description').hidden,!stage.id.startsWith('sevenths-'));
+  if(stage.id.startsWith('sevenths-')){
+   assert.equal(nodes.get('scope-title').textContent,stage.name+'范围说明');
+   assert.equal(nodes.get('scope-rows').children.length,48);
+  }
   const notes=stage.kind==='note',actual=[];
   for(const row of nodes.get('scope-rows').children){
    const [label,positions]=row.children;

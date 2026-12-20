@@ -1,6 +1,6 @@
 {
   "assertions": "passed",
-  "totalGenerated": 2700000,
+  "totalGenerated": 2580000,
   "runs": [
     {
       "stage": "learn-notes",
@@ -143,21 +143,7 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-inv-1",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-2",
-      "seed": 42,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-3",
+      "stage": "sevenths-inversions",
       "seed": 42,
       "mode": "practice",
       "cards": 20000,
@@ -458,21 +444,7 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-inv-1",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-2",
-      "seed": 123456,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-3",
+      "stage": "sevenths-inversions",
       "seed": 123456,
       "mode": "practice",
       "cards": 20000,
@@ -773,21 +745,7 @@
       "reviews": 6000
     },
     {
-      "stage": "sevenths-inv-1",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-2",
-      "seed": 20261101,
-      "mode": "practice",
-      "cards": 20000,
-      "reviews": 6000
-    },
-    {
-      "stage": "sevenths-inv-3",
+      "stage": "sevenths-inversions",
       "seed": 20261101,
       "mode": "practice",
       "cards": 20000,

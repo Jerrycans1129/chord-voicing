@@ -4,7 +4,7 @@ import {stages,curriculum,qualities,trainingItems,notes,positions,currentProgres
 const perfect={best:{stars:3}};
 test('recommend the first incomplete group or unfinished Level, in phase order',()=>{
  assert.equal(qualities.length,20);
- assert.deepEqual(curriculum.map(p=>[p.learn.length,p.train.length,p.challenge.length]),[[1,3,1],[2,5,1],[4,4,1],[6,0,1],[0,0,2],[8,0,0]]);
+ assert.deepEqual(curriculum.map(p=>[p.learn.length,p.train.length,p.challenge.length]),[[1,3,1],[2,5,1],[4,2,1],[6,0,1],[0,0,2],[8,0,0]]);
  const results={},completed={};
  const route=stages.filter(s=>s.route!=='learn');
  for(const stage of route){
@@ -24,20 +24,19 @@ test('five shape pools partition Level-2 by spelling and by physical voicing',()
  assert.deepEqual(groups.map(items=>new Set(items.map(i=>[i.pc,i.q,i.inv].join())).size),[24,12,12,12,12]);
  assert.deepEqual(groups.flat().map(i=>i.id).sort(),trainingItems(curriculum[1].challenge[0]).map(i=>i.id).sort());
 });
-test('four position groups partition Level-3 across all roots and seventh qualities',()=>{
+test('Level-3 separates root position from all three inversions for every seventh chord',()=>{
  const {learn,train,challenge:[level]}=curriculum[2];
  assert.equal(level.name,'Level-3\n七和弦');
  assert.deepEqual(learn.map(s=>s.id),['quality-4','quality-5','quality-6','quality-19']);
  assert.equal(stages.filter(s=>s.id==='quality-19').length,1);
  assert.equal(trainingItems(level).find(i=>i.id==='chord:C:19:0').label,'CmMaj7');
- assert.deepEqual(train.map(s=>s.name),['原位','第一转位','第二转位','第三转位']);
+ assert.deepEqual(train.map(s=>s.name),['7音在远端','7音在近端']);
  const groups=train.map(trainingItems);
+ assert.deepEqual(groups.map(items=>items.length),[68,204]);
  assert.deepEqual(groups.flat().map(i=>i.id).sort(),trainingItems(level).map(i=>i.id).sort());
- for(const [inv,items] of groups.entries()){
-  assert.equal(items.length,68);
-  assert.ok(items.every(i=>i.inv===inv));
-  for(const q of [4,5,6,19]){
-   const chords=items.filter(i=>i.q===q);
+ for(const [items,inversions] of [[groups[0],[0]],[groups[1],[1,2,3]]]){
+  for(const inv of inversions)for(const q of [4,5,6,19]){
+   const chords=items.filter(i=>i.inv===inv&&i.q===q);
    assert.equal(chords.length,17);
    assert.equal(new Set(chords.map(i=>i.pc)).size,12);
   }

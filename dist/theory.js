@@ -58,11 +58,14 @@ const shapes=[
  shape('triads-black','黑加白',blackRoots,inversions),
  shape('triads-b','B和B♭',bTriads,allPositions)
 ];
-const seventhGroups=inversionNames.map((name,inv)=>({
- id:`sevenths-inv-${inv}`,name,ariaLabel:'七和弦'+name,
- combos:coreSevenths.map(q=>({q,inv})),
- description:`练习属七、小七、大七和小大七，最低音为${['根音','三音','五音','七音'][inv]}。`
-}));
+function seventhGroup(id,name,positions){
+ return {id,name,ariaLabel:'七和弦'+name,
+  combos:coreSevenths.flatMap(q=>positions.map(inv=>({q,inv})))};
+}
+const seventhGroups=[
+ seventhGroup('sevenths-inv-0','7音在远端',[0]),
+ seventhGroup('sevenths-inversions','7音在近端',[1,2,3])
+];
 export const curriculum=[
  {learn:[{...noteMix,id:'learn-notes',name:'单音',comprehensive:false}],train:noteChildren,challenge:[noteMix]},
  {learn:coreTriads.map(chordNode),train:shapes,challenge:[mixedLevel(2,'核心三和弦',coreTriads)]},
