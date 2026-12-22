@@ -395,7 +395,7 @@ function updateRoute(){
   if(stage.route==='challenge')setStars(button.querySelector('.stars'),results[stage.id]?.best.stars);
  }
  for(const [id,route] of [['learn-action','learn'],['challenge-action','challenge']]){
-  const available=route===selectedRoute||route==='learn'&&selectedRoute==='train';
+  const available=route==='learn'?selectedRoute!==null:route===selectedRoute;
   $(id).disabled=!available;
   $(id).setAttribute('aria-pressed',String(available));
  }
@@ -1044,7 +1044,7 @@ $('metronome').addEventListener('click',e=>{
 function startMode(nextMode,stage=selection??stages[stageIndex],source=stage){
  if(started&&!finished)return;
  if(nextMode==='challenge'&&stage.route!=='challenge')return;
- if(nextMode==='study'&&stage.route!=='train')return;
+ if(nextMode==='study'&&!['train','challenge'].includes(stage.route))return;
  if(!canStartTraining(nextMode))return;
  sessionStage=stage;practiceSource=nextMode==='practice'?source:null;
  mode=nextMode;
@@ -1056,8 +1056,8 @@ $('pause-screen').addEventListener('click',e=>e.stopPropagation());
 $('pause-resume').addEventListener('click',e=>{e.stopPropagation();play();});
 
 function startLearning(stage=stages[stageIndex]){
- if(stage.route==='train'&&selectedRoute==='train')return startMode('study',stage);
- if(stage.route!=='learn')return;
+ if(stage.route!==selectedRoute)return;
+ if(stage.route!=='learn')return startMode('study',stage);
  if(started&&!finished)return;
  selection=stage;sessionStage=null;practiceSource=null;mode='practice';
  started=false;finished=false;bpm=practiceSettings[practiceTempoKey(stage)];metronomeOn=practiceSettings.metronomeOn;

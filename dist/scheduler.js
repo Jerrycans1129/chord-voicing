@@ -1,9 +1,16 @@
-import {trainingItems,positions,shuffle} from './theory.js';
+import {trainingItems,positions,notes,shuffle} from './theory.js';
 import {historyStats} from './scoring.js';
+
+// In study, either chord can be played first. Each needs at least one
+// key of its own so completing one cannot also complete the other.
+function distinctVoicings(a,b){
+ return a.some(key=>!b.includes(key))&&b.some(key=>!a.includes(key));
+}
 
 export class Scheduler{
  constructor(stage,{history=null,rng=Math.random,balancedOnly=false}={}){
   this.balancedOnly=balancedOnly;
+  this.lastStudyChord=null;
   this.items=stage.items??trainingItems(stage);
   this.history=new Map(balancedOnly?[]:this.items.map(item=>[item.id,history?historyStats(history[item.id]).weakness:0]));
   this.levels=new Map();
@@ -18,7 +25,9 @@ export class Scheduler{
  next(){
   if(!this.balancedOnly&&!this.slots.length)this.slots=shuffle([false,false,false,false,false,false,false,true,true,true],this.rng);
   const reviewSlot=!this.balancedOnly&&this.slots.pop();
-  const eligible=item=>this.positions.get(item.id).some(root=>root!==this.lastRoot);
+  const canUse=(item,root)=>root!==this.lastRoot&&
+   (!this.lastStudyChord||distinctVoicings(this.lastStudyChord,notes(root,item.q,item.inv)));
+  const eligible=item=>this.positions.get(item.id).some(root=>canUse(item,root));
   let item,source='balanced';
   if(reviewSlot){
    const candidates=this.items.filter(i=>this.weight(i.id)>0&&this.index-(this.lastSeen.get(i.id)??-Infinity)>=4&&eligible(i));
@@ -35,8 +44,10 @@ export class Scheduler{
   const legal=this.positions.get(item.id);
   let roots=this.rootBags.get(item.id);
   if(!roots?.length){roots=shuffle([...legal],this.rng);this.rootBags.set(item.id,roots);}
-  const at=roots.findIndex(root=>root!==this.lastRoot);
-  const root=at>=0?roots.splice(at,1)[0]:legal.find(root=>root!==this.lastRoot)??roots.pop();
+  const allowed=root=>canUse(item,root);
+  const at=roots.findIndex(allowed);
+  const root=at>=0?roots.splice(at,1)[0]:legal.find(allowed)??roots.pop();
+  if(this.balancedOnly&&item.kind==='chord')this.lastStudyChord=notes(root,item.q,item.inv);
   this.lastRoot=root;this.lastSeen.set(item.id,this.index++);
   return {...item,root,source,reviewSlot};
  }

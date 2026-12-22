@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Scheduler} from '../dist/scheduler.js';
 import {stages,trainingItems,positions} from '../dist/theory.js';
+import {prepareAttempt,applyStudyInput} from '../dist/judgment.js';
 test('historical snapshot and session-specific weakness use independent final outcomes',()=>{
  const stage=stages[0],id=trainingItems(stage)[0].id,history={[id]:[10,0,0,0]};
  const practice=new Scheduler(stage,{history}),challenge=new Scheduler(stage);
@@ -31,22 +32,52 @@ test('single legal position works even for four distinct selections sharing a ba
  assert.equal(seen.size,4);
 });
 
-test('study uses complete balanced bags with no historical or session reinforcement',()=>{
- for(const stage of stages.filter(s=>s.route==='train')){
+test('study uses complete balanced bags and every pair supports repeating A and advancing to B',()=>{
+ for(const stage of stages.filter(s=>s.route==='train'||s.route==='challenge')){
   const items=trainingItems(stage);
   const s=new Scheduler(stage,{balancedOnly:true,history:{[items[0].id]:[50,0,0,0]}});
   let last=null;
   for(let cycle=0;cycle<5;cycle++){
    const ids=new Set();
    for(let i=0;i<items.length;i++){
-    const card=s.next();
+    const card=prepareAttempt(s.next());
     assert.equal(card.reviewSlot,false);
     assert.equal(card.source,'balanced');
-    assert.notEqual(card.root,last);
-    ids.add(card.id);last=card.root;s.record(card.id,0);
+    assert.ok(positions(card.pc,card.q,card.inv).includes(card.root));
+    if(last){
+     assert.notEqual(card.root,last.root);
+     for(const key of last.targets)assert.equal(applyStudyInput(last,card,key),false);
+     for(const [j,key] of card.targets.entries())assert.equal(applyStudyInput(last,card,key),j===card.targets.length-1);
+    }
+    ids.add(card.id);last=card;s.record(card.id,0);
    }
    assert.equal(ids.size,items.length);
   }
   assert.equal(s.history.size,0);assert.equal(s.levels.size,0);
+ }
+});
+
+test('only study changes the octave for identical or nested keys, even with one octave left in the bag',()=>{
+ const pool=trainingItems(stages.find(s=>s.id==='level-6-v2'));
+ const item=(label,inv)=>pool.find(i=>i.label===label&&i.inv===inv);
+ const c=item('C',0),am7=item('Am7',1);
+ for(const [a,rootA,b,rootB,expected] of [
+  [item('Csus2',0),60,item('Gsus4',1),67,55],
+  [c,60,am7,69,57],
+  [am7,69,c,60,48],
+  [c,60,item('Am',1),69,69] // C and E are shared, but G and A distinguish the two.
+ ]){
+  const stage={items:[a,b],roots:new Map([[a.id,[rootA]],[b.id,[rootB,rootB-12]]])};
+  const rng=()=>.99; // Keep the given item and octave order.
+  const study=new Scheduler(stage,{balancedOnly:true,rng});
+  for(const expectedRoot of [expected,rootB-12]){
+   assert.equal(study.next().root,rootA);
+   const next=study.next();
+   assert.equal(next.id,b.id);
+   assert.equal(next.root,expectedRoot);
+  }
+  const timed=new Scheduler(stage,{rng});
+  assert.equal(timed.next().root,rootA);
+  assert.equal(timed.next().root,rootB);
  }
 });

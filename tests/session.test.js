@@ -179,7 +179,8 @@ test('automatic connection waits for an input; manual retry enables training wit
 
 test('repeated dismissed MIDI prompts cannot bypass any start entry or create results',()=>{
  const {run,nodes,documentHandlers,alerts}=session({},false);
- const entries=[()=>run('play()'),()=>nodes.get('challenge-action').handlers.click({stopPropagation(){}}),()=>{run('startLearning();openSettings()');nodes.get('practice-start').handlers.click();}];
+ const click=id=>nodes.get(id).handlers.click({stopPropagation(){}});
+ const entries=[()=>run('play()'),()=>click('challenge-action'),()=>click('learn-action'),()=>{click('practice-action');click('practice-start');}];
  for(let i=0;i<30;i++){
   entries[i%entries.length]();
   assert.equal(nodes.get('midi-warning').open,true);
@@ -224,14 +225,21 @@ test('disconnect blocks every resume entry until a device reconnects',async()=>{
  run('play()');assert.equal(run('running'),true);
 });
 
-test('startup recommends only a training node without selecting either route',()=>{
+test('recommendations alone do not enable learning or challenges; selecting a Level allows both',()=>{
  const {run,nodes}=session({localStorage:{getItem(){return null;},setItem(){}}});
  assert.equal(run('stages[stageIndex].id'),'notes-two');
+ for(const id of ['learn-action','challenge-action'])assert.equal(nodes.get(id).disabled,true);
+ run("for(const stage of curriculum[0].train)completed[stage.id]={accuracy:1};returnToProgress();startLearning()");
+ assert.equal(run('stages[stageIndex].id'),'notes-all');
+ assert.equal(run('started'),false);
  for(const id of ['learn-action','challenge-action'])assert.equal(nodes.get(id).disabled,true);
  run("selectNode('quality-8');startLearning();startMode('challenge')");
  assert.equal(run('started'),false);assert.equal(run('learningActive'),true);
  assert.equal(nodes.get('learn-action').disabled,false);
- run("showHome();selectNode('notes-all');startLearning();startMode('challenge')");
+ run("showHome();selectNode('notes-all');startLearning()");
+ assert.ok(run("running&&mode==='study'&&scheduler.items.length===17"));
+ run("complete();startMode('challenge')");
+ assert.ok(run("running&&mode==='challenge'"));
  assert.equal(run('scheduler.items.length'),17);
  run('complete()');assert.equal(run("results['notes-all']"),undefined);
  assert.equal(run("results['quality-8']"),undefined);
@@ -602,9 +610,8 @@ test('learning replaces free play, works without MIDI and keeps answers after re
  assert.equal(offline.nodes.get('practice-action').hidden,false);offline.run('startLearning()');
  assert.equal(offline.run('learningActive'),true);assert.equal(offline.nodes.get('midi-warning').open,false);
 });
-test('name learning stays separate from MIDI-gated study and manual choice resets recognition',()=>{
+test('manual choice resets name recognition without a MIDI connection',()=>{
  const {run,nodes}=session({},false);
- for(const id of ['notes-two','notes-all','level-2']){run(`selectNode('${id}');startLearning()`);assert.equal(run('learningActive'),false);run('showHome()');}
  run("selectNode('quality-0');startLearning();judgeMidi(60);judgeMidi(64)");
  nodes.get('learning-chords').children.find(b=>b.dataset.pc==='2').handlers.click();
  run('judgeMidi(67)');assert.equal(run('learningState.pc'),2);
@@ -1034,7 +1041,8 @@ test('home space cannot launch a session after leaving chord learning or practic
    run('now+=6000;render(now)');space();assert.ok(run('answerView'));
    space();assert.equal(run('running'),true);
    click('session-exit');click('summary-home');checkHome();
-   run("selectNode('level-2');startLearning()");click('challenge-action');space();space();assert.equal(run('running'),true);
+   run("selectNode('level-2')");click('learn-action');click('session-exit');checkHome();
+   click('challenge-action');space();space();assert.ok(run("running&&mode==='challenge'"));
   }
  }
 });
@@ -1390,11 +1398,12 @@ test('the existing chord learning page consumes matches made on release exactly 
  assert.ok(run('learningState.tags.length===1&&learningState.tags[0].root===60'));
 });
 
-test('learning is available for both learning and training nodes, challenges retain independent grades',()=>{
+test('all selected nodes enable learning and Level study preserves grades and stars',()=>{
  const {run,nodes}=session();
  for(const stage of theory.stages){
   run(`selectNode('${stage.id}')`);
-  assert.equal(nodes.get('learn-action').disabled,stage.route==='challenge');
+  assert.equal(nodes.get('learn-action').disabled,false);
+  assert.equal(nodes.get('learn-action').attributes['aria-pressed'],'true');
   assert.equal(nodes.get('challenge-action').disabled,stage.route!=='challenge');
   for(const hits of [98,55]){
    run(`startMode('practice');sessionSeconds=1800;run.total=100;run.correct=${hits};complete();selectNode('${stage.id}')`);
@@ -1406,6 +1415,9 @@ test('learning is available for both learning and training nodes, challenges ret
   nodes.get('challenge-action').handlers.click({stopPropagation(){}});
   assert.ok(run("running&&mode==='challenge'&&!learningActive"));
   run(`sessionSeconds=600;run.total=100;run.correct=${hits};complete();selectNode('level-2')`);
+  nodes.get('learn-action').handlers.click({stopPropagation(){}});
+  assert.ok(run("running&&mode==='study'"));
+  run('now+=6000;render(now);complete()');
   assert.equal(run("results['level-2'].best.stars"),3);
   assert.equal(run("stageButtons.get('level-2').dataset.grade"),'red');
  }
@@ -1467,13 +1479,13 @@ test('score page raises keys and empty summaries distinguish all correct from no
  }
 });
 
-test('all training nodes offer unlimited, unweighted study with no history, completion or result screens',()=>{
+test('training nodes and Levels offer full-pool, untimed study without history, completion or results',()=>{
  const writes=[],reads=[];
  const storage={getItem(key){reads.push(key);return null;},setItem(key){writes.push(key);}};
  const {run,nodes}=session({localStorage:storage});
  const click=id=>nodes.get(id).handlers.click({stopPropagation(){}});
  writes.length=0;reads.length=0;
- for(const stage of theory.stages.filter(s=>s.route==='train')){
+ for(const stage of theory.stages.filter(s=>s.route==='train'||s.route==='challenge')){
   run("selectNode('"+stage.id+"')");click('learn-action');
   assert.ok(run("running&&mode==='study'&&practiceCountIn.beats===0&&!metronomeOn"));
   assert.equal(nodes.get('training-time').hidden,true);
@@ -1482,17 +1494,20 @@ test('all training nodes offer unlimited, unweighted study with no history, comp
   assert.equal(nodes.get('session-exit').hidden,false);
   run('now+=7200000;render(now)');
   assert.ok(run("frozenIndex()===0&&running&&!answerView&&elements[0].dataset.feedback==='waiting'"));
-  const ids=new Set();
-  for(let i=0;i<theory.trainingItems(stage).length;i++){
+  const items=theory.trainingItems(stage),ids=new Set();
+  for(let i=0;i<items.length;i++){
    ids.add(run('cards[0].id'));
    run('for(const key of cards[1].targets)judgeMidi(key);now+=10000;render(now)');
   }
-  assert.equal(ids.size,theory.trainingItems(stage).length);
+  assert.deepEqual(ids,new Set(items.map(item=>item.id)));
   assert.ok(run("run.total===0&&run.items.size===0&&!scheduler.levels.size&&[...scheduler.history.values()].every(v=>v===0)"));
   click('session-exit');
   assert.equal(run('stages[stageIndex].id'),stage.id);
-  assert.ok(run("!started&&!running&&selectedRoute==='train'"));
+  assert.ok(run('!started&&!running&&selectedRoute===stages[stageIndex].route'));
+  assert.equal(nodes.get('learn-action').disabled,false);
+  assert.equal(nodes.get('challenge-action').disabled,stage.route!=='challenge');
   assert.equal(nodes.get('overlay').hidden,false);
+  assert.equal(nodes.get('result-dialog').open,false);
   assert.equal(nodes.get('practice-finish').open,false);
   assert.equal(nodes.get('practice-summary').hidden,true);
  }
@@ -1500,12 +1515,15 @@ test('all training nodes offer unlimited, unweighted study with no history, comp
  assert.ok(!reads.some(key=>key.includes('history-')));
 });
 
-test('training-node learning requires a MIDI device but the existing learning route does not',()=>{
+test('training and Level study require MIDI while name learning does not',()=>{
  const {nodes,run}=session({},false);
- run("selectNode('notes-two');startLearning()");
- assert.ok(!run('started||learningActive'));
- assert.equal(nodes.get('midi-warning').open,true);
- nodes.get('midi-warning-close').handlers.click({stopPropagation(){}});
+ for(const id of ['notes-two','notes-all','level-2']){
+  run(`selectNode('${id}');startLearning()`);
+  assert.ok(!run('started||learningActive'));
+  assert.equal(nodes.get('midi-warning').open,true);
+  assert.equal(nodes.get('midi-warning-description').textContent,'请先连接 MIDI 设备，再开始学习。');
+  nodes.get('midi-warning-close').handlers.click({stopPropagation(){}});
+ }
  run("selectNode('learn-notes');startLearning()");
  assert.ok(run('learningActive&&!started'));
  assert.equal(nodes.get('midi-warning').open,false);
