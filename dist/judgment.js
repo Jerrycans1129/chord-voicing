@@ -57,7 +57,7 @@ export function applyAttack(card,note,held=[]){
   return true;
  }
 }
-// A controls the visible feedback. B only listens once A has landed.
+// At the opening line only A can release the queue. After landing, only B can.
 // Finish each repetition with fresh accumulators, retaining A's colour.
 export function applyStudyInput(current,next,note,held=[]){
  const matched=applyAttack(current,note,held);
@@ -65,9 +65,9 @@ export function applyStudyInput(current,next,note,held=[]){
  if(matched){
   current.hits.clear();
   next?.hits.clear();
-  return false;
+  return !!current.awaitingStart;
  }
- if(!next||!applyAttack(next,note,held))return false;
+ if(current.awaitingStart||!next||!applyAttack(next,note,held))return false;
  next.hits.clear();
  return true;
 }

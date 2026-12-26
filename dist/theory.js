@@ -83,7 +83,18 @@ export function currentProgress(results,completed={}){
 }
 // inv rotates the sorted, close-position pitch classes; root remains the anchor.
 export function notes(root,q,inv){const intervals=qualities[q].intervals;return inv===0?intervals.map(n=>root+n):intervals.slice(inv).map(n=>root+n-12).concat(intervals.slice(0,inv).map(n=>root+n));}
-export function positions(pc,q,inv){if(qualities[q]?.freeOctaves)return [48+pc];return Array.from({length:37},(_,i)=>i+48).filter(root=>root%12===pc&&(q===undefined||notes(root,q,inv).every(n=>n>=48&&n<=84)));}
+// Study reserves three white keys on each side for chord tones and label margins.
+export const STANDARD_RANGE={firstKey:48,lastKey:84,firstRoot:48,lastRoot:84}; // C3–C6
+export const STUDY_RANGE={firstKey:41,lastKey:88,firstRoot:47,lastRoot:83}; // F2–E6, roots B2–B5
+export function positions(pc,q,inv,range=STANDARD_RANGE){
+ if(qualities[q]?.freeOctaves)return [48+pc];
+ const {firstRoot,lastRoot,firstKey,lastKey}=range;
+ const roots=[];
+ for(let root=firstRoot+(pc-firstRoot%12+12)%12;root<=lastRoot;root+=12){
+  if(q===undefined||notes(root,q,inv).every(n=>n>=firstKey&&n<=lastKey))roots.push(root);
+ }
+ return roots;
+}
 export function shuffle(items,rng=Math.random){for(let i=items.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[items[i],items[j]]=[items[j],items[i]];}return items;}
 export function exerciseKind(stage){
  return stage?.kind==='note'||stage?.items?.[0]?.kind==='note'?'note':'chord';

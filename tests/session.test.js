@@ -1264,13 +1264,18 @@ test('only stationary taps operate the two zones, and no gesture can recall a pr
   const app=session(),{run}=app;
   run("selectNode('triads-uniform');practiceSettings.bpm=120;startMode('"+mode+"')");
   for(const y of [100,260]){
-   tapScene(app,y);tapScene(app,y,-60);tapScene(app,y,60);
+   tapScene(app,y);
+   if(mode==='study'){
+    assert.equal(run('answerView.index'),0);
+    tapScene(app,y);
+   }
+   tapScene(app,y,-60);tapScene(app,y,60);
   }
-  assert.ok(run('running&&!answerView&&practiceCountIn.beats===0'));
+  assert.ok(run("running&&!answerView&&(mode==='study'?!practiceCountIn:practiceCountIn.beats===0)"));
   run('now=2500;render(now);for(const key of cards[0].targets)judgeMidi(key)');
   tapScene(app);tapScene(app,150,-80);
   assert.ok(run('running&&!answerView&&run.total===0'));
-  run("now=4000;render(now);if(mode==='study')for(const key of cards[1].targets)judgeMidi(key);now=6000;render(now);const stopped=elapsed");
+  run("now=4500;render(now);if(mode==='study')for(const key of cards[1].targets)judgeMidi(key);now=6500;render(now);const stopped=elapsed");
   assert.ok(run('frozenIndex()>=0'));
   for(const y of [100,260])for(const move of [-80,-9,9,70])tapScene(app,y,move);
   assert.ok(run('running&&!answerView&&elapsed===stopped'));
@@ -1324,7 +1329,7 @@ test('a system interruption cannot reveal an answer, consume time or award an as
   assert.ok(run('!running&&!answerView&&run.total===0&&cards[0].hits.size===0&&[...answerDots.values()].every(dot=>dot.hidden)'));
   run('const old=elapsed;now+=60000;document.hidden=false;render(now)');
   if(reason==='disconnect'){input.state='connected';access.onstatechange();}
-  assert.ok(run('!running&&elapsed===old&&sessionSeconds===3'));
+  assert.ok(run("!running&&elapsed===old&&sessionSeconds===(mode==='study'?0:3)"));
   nodes.get('pause-resume').handlers.click({stopPropagation(){}});
   run('for(const key of cards[0].targets)judgeMidi(key);now+=240000/bpm;render(now)');
   assert.equal(run('run.total'),Number(mode==='practice'&&reason==='background'));
@@ -1487,13 +1492,15 @@ test('training nodes and Levels offer full-pool, untimed study without history, 
  writes.length=0;reads.length=0;
  for(const stage of theory.stages.filter(s=>s.route==='train'||s.route==='challenge')){
   run("selectNode('"+stage.id+"')");click('learn-action');
-  assert.ok(run("running&&mode==='study'&&practiceCountIn.beats===0&&!metronomeOn"));
+  assert.ok(run("running&&mode==='study'&&!practiceCountIn&&!metronomeOn"));
   assert.equal(nodes.get('training-time').hidden,true);
-  assert.equal(nodes.get('practice-count-in').textContent,'3');
+  assert.equal(nodes.get('practice-count-in').hidden,true);
   assert.equal(nodes.get('settings-dialog').open,false);
   assert.equal(nodes.get('session-exit').hidden,false);
   run('now+=7200000;render(now)');
-  assert.ok(run("frozenIndex()===0&&running&&!answerView&&elements[0].dataset.feedback==='waiting'"));
+  assert.ok(run("frozenIndex()===0&&running&&!answerView&&sessionSeconds===0&&elapsed===topOf(0)&&elements[0].dataset.feedback==='waiting'"));
+  run('for(const key of cards[0].targets)judgeMidi(key);now+=10000;render(now)');
+  assert.ok(run('frozenIndex()===0&&elapsed===topOf(1)'));
   const items=theory.trainingItems(stage),ids=new Set();
   for(let i=0;i<items.length;i++){
    ids.add(run('cards[0].id'));
@@ -1529,10 +1536,87 @@ test('training and Level study require MIDI while name learning does not',()=>{
  assert.equal(nodes.get('midi-warning').open,false);
 });
 
+test('study waits for a complete first chord at the upper line, including after a Space preview',async()=>{
+ const {run,send,nodes,documentHandlers}=midiSession();await run('connectMidi()');
+ run("selectNode('sevenths-inv-0');startLearning();const [a,b]=cards");
+ const play=notes=>{for(const n of notes){send([144,n,100]);send([128,n,0]);}};
+ const space=()=>documentHandlers.keydown({code:'Space',preventDefault(){}});
+ const notes=Array.from(run('a.targets'));
+ play(run('b.targets'));
+ assert.ok(run("a.awaitingStart&&a.feedback==='wrong'&&!b.hits.size&&!b.attempted"));
+ play([1]); // Clear any shared tones that followed B's last non-target note.
+ play(notes.slice(0,-1));
+ run('now=60000;render(now)');
+ assert.ok(run("sessionSeconds===0&&elements[0].style.transform==='translateY(168px)'&&cards[0]===a"));
+ assert.equal(nodes.get('practice-count-in').hidden,true);
+ space();
+ assert.ok(run('answerView.index===0&&!a.hits.size&&a.targets.every(n=>!answerDots.get(n).hidden)'));
+ play(notes);
+ space();
+ play(notes.slice(-1));
+ assert.ok(run("a.awaitingStart&&a.hits.size===1&&a.feedback==='wrong'&&!answerView&&!practiceCountIn"));
+ play(notes.slice(0,-1));
+ assert.ok(run("cards[0]===a&&!a.awaitingStart&&a.feedback==='correct'&&!a.hits.size&&frozenIndex()===-1&&strikeFlashAt===0"));
+ run('now+=10;render(now)');
+ assert.ok(run('elapsed>topOf(0)&&elapsed<topOf(1)'));
+});
+
+test('study fades the entire tail on contact, then accepts B immediately, for single notes and chords',()=>{
+ for(const [id,duration] of [['notes-all',500],['level-2',2000]]){
+  const {run,nodes}=session();
+  run(`selectNode('${id}');practiceSettings.noteBpm=practiceSettings.bpm=120;startLearning();const [a,b,c]=cards`);
+  const visible=count=>run(`elements.every((el,i)=>el.dataset.pauseFade===String(i>=${count}))`);
+  assert.ok(visible(1));
+  run('for(const key of a.targets)judgeMidi(key)');
+  assert.ok(visible(Infinity));
+  run(`now=${duration-1};render(now)`);
+  assert.ok(visible(Infinity));
+  run('now++;render(now)');
+  assert.ok(visible(2));
+  assert.equal(nodes.get('instrument').dataset.keysUp,'false');
+  assert.ok(run("elements[0].style.transform==='translateY(264px)'&&elements[1].style.transform==='translateY(168px)'"));
+  run('for(const key of a.targets)judgeMidi(key)');
+  assert.ok(visible(2));
+  run('for(const key of b.targets)judgeMidi(key)');
+  assert.ok(run('cards[0]===b&&cards[1]===c&&elapsed===topOf(0)&&frozenIndex()===-1'));
+  assert.ok(visible(Infinity));
+  run(`now+=${duration};render(now)`);
+  assert.ok(visible(2));
+ }
+});
+
+test('only study uses 28 white keys and shows and accepts chord tones at F2 and E6',async()=>{
+ const app=midiSession(),{run,nodes,send}=app;await run('connectMidi()');
+ for(const [label,inv,root,tones] of [['Csus4',1,48,[41,43,48]],['A',0,81,[81,85,88]]]){
+  run(`selectNode('level-6-v2');{
+   const stage=stages[stageIndex],item=trainingItems(stage).find(i=>i.label==='${label}'&&i.inv===${inv});
+   startMode('study',{...stage,items:[item],roots:new Map([[item.id,[${root}]]])});
+  }`);
+  assert.equal(nodes.get('keyboard').children.length,48);
+  assert.equal(nodes.get('lanes').children.length,28);
+  assert.equal(nodes.get('instrument').style['--white-keys'],'28');
+  assert.match(nodes.get('instrument').attributes['aria-label'],/F2 至 E6/);
+  assert.ok(run('midiKeys.size===48&&centers.get(47)===.125&&centers.get(83)===.875'));
+  tapScene(app,100);
+  assert.deepEqual(Array.from(run('[...answerDots].filter(([,dot])=>!dot.hidden).map(([n])=>n)')),tones);
+  tapScene(app,260);
+  for(const n of tones)send([144,n,90]);
+  assert.ok(run("frozenIndex()===-1&&cards[0].feedback==='correct'"));
+  for(const n of tones)send([128,n,0]);
+  run('complete()');
+  assert.equal(nodes.get('keyboard').children.length,37);
+  assert.equal(nodes.get('lanes').children.length,22);
+  assert.equal(nodes.get('instrument').style['--white-keys'],'22');
+  assert.match(nodes.get('instrument').attributes['aria-label'],/C3 至 C6/);
+  assert.ok(run('!midiKeys.has(41)&&!answerDots.has(88)&&centers.get(48)===.5/22&&centers.get(84)===21.5/22'));
+ }
+});
+
 test('study waits even after success, accepts fresh A repetitions and fades A red on B without counting in',async()=>{
  const {run,send}=midiSession();await run('connectMidi()');
  run("selectNode('sevenths-inv-0');practiceSettings.bpm=120;startLearning();cards[0].targets=[60,64,67,70];cards[1].targets=[60,64,67,71];const a=cards[0],b=cards[1],el=elements[0]");
  const play=keys=>{for(const n of keys){send([144,n,90]);send([128,n,0]);}};
+ run('now=2000');play([60,64,67,70]);
  run('now=2200;render(now)');play([71,60,64,67]);
  assert.ok(run('cards[0]===a&&b.hits.size===0'));
  play([60,64,67,70]);run('now=4100;render(now)');
@@ -1552,11 +1636,13 @@ test('study waits even after success, accepts fresh A repetitions and fades A re
 
 test('study previews B only when the keys arrive and returns to the untouched frozen A from either answer',async()=>{
  const app=midiSession(),{run,nodes,send}=app;await run('connectMidi()');
- run("selectNode('triads-uniform');startLearning();now=6000;render(now);judgeMidi(1);const a=cards[0],b=cards[1],original=elements.map(e=>e.style.transform)");
+ run("selectNode('triads-uniform');startLearning();for(const n of cards[0].targets)judgeMidi(n);now=6000;render(now);judgeMidi(1);const a=cards[0],b=cards[1],original=elements.map(e=>e.style.transform)");
  const dots=()=>Array.from(run('[...answerDots].filter(([,d])=>!d.hidden).map(([n])=>n)'));
  for(const next of [true,false]){
   tapScene(app,next?100:270);
   assert.equal(run('answerView.index'),Number(next));
+  assert.equal(nodes.get('instrument').dataset.keysUp,'true');
+  assert.ok(run("elements.every((el,i)=>el.dataset.pauseFade===String(i!==answerView.index))"));
   run('now+=249;render(now)');
   if(next)assert.deepEqual(dots(),[]);
   run('now+=1;render(now)');
@@ -1568,7 +1654,7 @@ test('study previews B only when the keys arrive and returns to the untouched fr
   for(const n of run('b.targets'))send([128,n,0]);
   run('now+=250;render(now)');
   assert.ok(run("running&&!answerView&&!practiceCountIn&&frozenIndex()===0&&cards[0]===a&&cards[1]===b"));
-  assert.ok(run("elements[0].dataset.feedback==='wrong'&&elements.every((el,i)=>el.style.transform===original[i]&&el.dataset.pauseFade==='false')"));
+  assert.ok(run("elements[0].dataset.feedback==='wrong'&&elements.every((el,i)=>el.style.transform===original[i]&&el.dataset.pauseFade===String(i>=2))"));
   assert.deepEqual(dots(),[]);
  }
  assert.equal(nodes.get('practice-tools').hidden,true);
@@ -1579,7 +1665,7 @@ test('study waits for B after every single note, with immediate feedback and bou
  run(`selectNode('notes-two');practiceSettings.noteBpm=30;startLearning();
   now=8500;render(now);judgeMidi(1);
   if(elements[0].dataset.feedback!=='wrong')throw Error('Wrong note was not shown');
-  now=10000;render(now);
+  judgeMidi(cards[0].root);now+=2000;render(now);
   for(let i=0;i<1000;i++){
    const current=cards[0],next=cards[1];
    judgeMidi(current.root);
@@ -1603,8 +1689,14 @@ test('study metronome is opt-in, silent while waiting and independent of the tra
  click('metronome');click('settings-close');tapScene(app);
  assert.ok(run('metronomeOn&&!practiceSettings.metronomeOn'));
  run('now+=60000;render(now)');assert.equal(events.length,0);
- run('judgeMidi(cards[1].root);now+=500;render(now);now+=60000;render(now)');
+ run('judgeMidi(cards[0].root)');
  assert.equal(events.length,1);
+ assert.equal(events[0].oscillator.pitch,1400);
+ run('now+=500;render(now);now+=60000;render(now)');
+ assert.equal(events.length,1);
+ run('judgeMidi(cards[1].root);now+=500;render(now);now+=60000;render(now)');
+ assert.equal(events.length,2);
+ assert.equal(events[1].oscillator.pitch,1000);
  click('session-exit');click('learn-action');
  assert.equal(run('metronomeOn'),false);
  click('session-exit');click('practice-action');

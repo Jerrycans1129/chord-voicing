@@ -36,7 +36,10 @@ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);margin
 @media(orientation:portrait) and (max-width:1100px) and (any-pointer:coarse){#rotate{display:flex;position:fixed;inset:0;background:#111a1bf5;z-index:30;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:30px}#rotate>span{font-size:70px;color:var(--accent)}#rotate h2{font-weight:450}#rotate p{color:var(--muted);font-size:14px;line-height:1.9}}
 @media(prefers-reduced-motion:reduce){#keyboard-frost,.instrument #keyboard,.instrument #falling,.instrument #lanes,.instrument #strike{transition:none!important}}
 /* Chord inversion halos; note-name labels have no halo element. */
-.halo{position:absolute;top:0;height:36px;width:calc(100% + 100cqw / 22 * 2);pointer-events:none}.card[data-inv="0"] .halo{left:0;background:linear-gradient(90deg,#b9e39352 calc(100% - 100cqw / 22 * 2),transparent)}.card[data-inv="1"] .halo{right:0;background:linear-gradient(270deg,#b9e39352 calc(100% - 100cqw / 22 * 2),transparent)}.card[data-inv="2"] .halo{width:calc(100% + 100cqw / 22 * 4);left:calc(-100cqw / 22 * 2);background:linear-gradient(90deg,transparent,#b9e39352 calc(100cqw / 22 * 2),#b9e39352 calc(100% - 100cqw / 22 * 2),transparent)}
+.halo{--white-key:calc(100cqw / var(--white-keys,22));position:absolute;top:0;height:36px;width:calc(100% + var(--white-key) * 2);pointer-events:none}
+.card[data-inv="0"] .halo{left:0;background:linear-gradient(90deg,#b9e39352 calc(100% - var(--white-key) * 2),transparent)}
+.card[data-inv="1"] .halo{right:0;background:linear-gradient(270deg,#b9e39352 calc(100% - var(--white-key) * 2),transparent)}
+.card[data-inv="2"] .halo{width:calc(100% + var(--white-key) * 4);left:calc(var(--white-key) * -2);background:linear-gradient(90deg,transparent,#b9e39352 calc(var(--white-key) * 2),#b9e39352 calc(100% - var(--white-key) * 2),transparent)}
 
 /* Pause reveals the current label at its original brightness. */
 .instrument[data-running="false"] .card:not([data-feedback="wrong"]) .chord{color:#e2f4cf}
@@ -44,8 +47,8 @@ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 24px);margin
 
 
 /* Interior positions preserve the left/right root cue for four-note voicings. */
-.card[data-size="4"][data-inv="2"] .halo{left:calc(-100cqw / 22 * 2);width:calc(100% + 100cqw / 22 * 3);background:linear-gradient(90deg,transparent,#b9e39352 calc(100cqw / 22 * 2),#b9e39352 calc(100% - 100cqw / 22),transparent)}
-.card[data-size="4"][data-inv="3"] .halo{left:calc(-100cqw / 22);width:calc(100% + 100cqw / 22 * 3);background:linear-gradient(90deg,transparent,#b9e39352 calc(100cqw / 22),#b9e39352 calc(100% - 100cqw / 22 * 2),transparent)}
+.card[data-size="4"][data-inv="2"] .halo{left:calc(var(--white-key) * -2);width:calc(100% + var(--white-key) * 3);background:linear-gradient(90deg,transparent,#b9e39352 calc(var(--white-key) * 2),#b9e39352 calc(100% - var(--white-key)),transparent)}
+.card[data-size="4"][data-inv="3"] .halo{left:calc(var(--white-key) * -1);width:calc(100% + var(--white-key) * 3);background:linear-gradient(90deg,transparent,#b9e39352 var(--white-key),#b9e39352 calc(100% - var(--white-key) * 2),transparent)}
 
 @media(prefers-reduced-motion:reduce){.route-dot{transition:none!important}}
 
@@ -225,6 +228,7 @@ dialog.full-page[open]{display:flex;flex-direction:column;inset:0;width:100%;hei
 
 .instrument[data-practice-scene="true"] #practice-count-in[data-review="true"]{top:48px;bottom:calc(var(--performance-h) + 36px);font-size:clamp(28px,min(12vw,18vh),108px);line-height:1.08;white-space:pre}
 .instrument[data-practice-scene="true"] #falling .card{transition:filter 180ms linear}
+.instrument[data-study="true"] #falling .chord{font-size:clamp(min(17px,4.6cqw),2.3vw,30px)}
 #falling .card[data-pause-fade="true"]{filter:opacity(0)}
 @media(prefers-reduced-motion:reduce){.instrument[data-practice-scene="true"] #falling .card{transition:none}}
 

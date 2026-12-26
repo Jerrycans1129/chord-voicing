@@ -1,5 +1,5 @@
 import {LearningRecognizer,PracticeRecognizer} from './learning.js';
-import {stages,names,qualities,inversionNames,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle} from './theory.js';
+import {stages,names,qualities,inversionNames,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle,STANDARD_RANGE} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
 import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,masteryPercent,historyStats,normalizeBpm,tempoRange,createRun,calculateScore,cleanResults} from './scoring.js';
@@ -104,7 +104,10 @@ function updateKeyboardBlur(){
  $('instrument').dataset.running=String(running);
  const scene=mode!=='challenge'&&started;
  $('instrument').dataset.practiceScene=String(scene);
+ $('instrument').dataset.study=String(mode==='study'&&started);
  $('instrument').dataset.keysUp=String(!!answerView||(scene&&finished));
+ // Enter study with the keyboard already down. Only answer previews move it.
+ $('keyboard').style.transition=mode==='study'&&!answerView&&!answerReturn?'none':'';
  $('instrument').dataset.midiFeedback=String(!scene||!!answerView||finished);
  $('instrument').dataset.performance=String(!learningActive&&started&&(!finished||scene));
  $('instrument').dataset.challenge=String(mode==='challenge'&&started&&!finished);
@@ -182,17 +185,33 @@ function updateTimer(){
  $('training-time').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
 }
 
-const whitePC=[0,2,4,5,7,9,11],centers=new Map(),keyBounds=new Map(),answerDots=new Map(),midiKeys=new Map();let whiteCount=0;
-for(let midi=48;midi<=84;midi++){
- const white=whitePC.includes(midi%12),x=white?(whiteCount+.5)/22:whiteCount/22;
- centers.set(midi,x);
- const width=(white?1:.58)/22,left=x-width/2;
- keyBounds.set(midi,{left,right:left+width});
- const key=document.createElement('div');key.className=`key ${white?'white':'black'}`;key.style.left=`${left*100}%`;key.style.width=`${width*100}%`;
- const dot=document.createElement('span');dot.className='answer-dot';dot.hidden=true;dot.setAttribute('aria-hidden','true');key.append(dot);answerDots.set(midi,dot);
- key.dataset.midi=String(midi);midiKeys.set(midi,key);
- $('keyboard').append(key);
- if(white){const lane=document.createElement('div');lane.className=`lane ${midi%12===0?'octave':''}`;lane.style.left=`${whiteCount/22*100}%`;$('lanes').append(lane);whiteCount++;}
+const whitePC=[0,2,4,5,7,9,11],centers=new Map(),keyBounds=new Map(),answerDots=new Map(),midiKeys=new Map();
+let keyboardRange;
+function setKeyboardRange(range){
+ if(keyboardRange===range)return;
+ keyboardRange=range;
+ const {firstKey,lastKey}=range;
+ const pitches=Array.from({length:lastKey-firstKey+1},(_,i)=>firstKey+i);
+ const isWhite=midi=>whitePC.includes(midi%12);
+ const whiteCount=pitches.filter(isWhite).length;
+ const pitchName=midi=>names[midi%12][0]+(Math.floor(midi/12)-1);
+ $('instrument').setAttribute('aria-label',`和弦掉落区和 ${pitchName(firstKey)} 至 ${pitchName(lastKey)} 参照键盘`);
+ $('instrument').style.setProperty('--white-keys',String(whiteCount));
+ centers.clear();keyBounds.clear();answerDots.clear();midiKeys.clear();
+ $('keyboard').replaceChildren();$('lanes').replaceChildren();
+ let column=0;
+ for(const midi of pitches){
+  const white=isWhite(midi),x=(column+(white ? .5 : 0))/whiteCount;
+  centers.set(midi,x);
+  const width=(white?1:.58)/whiteCount,left=x-width/2;
+  keyBounds.set(midi,{left,right:left+width});
+  const key=document.createElement('div');key.className=`key ${white?'white':'black'}`;key.style.left=`${left*100}%`;key.style.width=`${width*100}%`;
+  const dot=document.createElement('span');dot.className='answer-dot';dot.hidden=true;dot.setAttribute('aria-hidden','true');key.append(dot);answerDots.set(midi,dot);
+  key.dataset.midi=String(midi);midiKeys.set(midi,key);
+  $('keyboard').append(key);
+  if(white){const lane=document.createElement('div');lane.className=`lane ${midi%12===0?'octave':''}`;lane.style.left=`${column/whiteCount*100}%`;$('lanes').append(lane);column++;}
+ }
+ paintMidi();
 }
 // MIDI is input-only: track physical keys separately for each device/channel.
 // Sustain affects visual sounding notes only, never answer recognition.
@@ -278,7 +297,6 @@ function judgeMidi(note,deviceId){
  if(!running)return;
  const held=heldForRecognition();
  if(mode==='study'){
-  if(practiceCountIn&&cards[0].startAt===undefined)return;
   const next=frozenIndex()===0?cards[1]:null;
   if(applyStudyInput(cards[0],next,note,held))advanceStudy();
   paintScene();
@@ -542,12 +560,15 @@ function trimTail(length){
 // Rebase the untimed queue at every transition. Keeping the corresponding
 // audio offset preserves the four-beat accents across one-beat note cards.
 function advanceStudy(){
- const el=elements.shift();
- el.dataset.feedback=cards.shift().feedback;
- el.style.top='auto';el.style.bottom='0';el.style.transform='none';
- fadeAndRemove(el);
- elapsed=topOf(0);
- audioBarOffset+=labelBars;
+ if(cards[0].awaitingStart)cards[0].awaitingStart=false;
+ else{
+  const el=elements.shift();
+  el.dataset.feedback=cards.shift().feedback;
+  el.style.top='auto';el.style.bottom='0';el.style.transform='none';
+  fadeAndRemove(el);
+  elapsed=topOf(0);
+  audioBarOffset+=labelBars;
+ }
  strikeFlashAt=sessionSeconds;
  answerReturn=null;
  scheduleMetronome();
@@ -743,6 +764,7 @@ function reset(){
  labelBars=run.kind==='note'?0.25:1;
  if(stage&&mode==='practice')for(const item of stage.items??trainingItems(stage))history[item.id]=countsFor(item.id);
  scheduler=stage?new Scheduler(stage,{history:mode==='practice'?history:null,balancedOnly:mode==='study'}):null;
+ setKeyboardRange(scheduler?.range??STANDARD_RANGE);
  updateTrainingHeader();$('result-dialog').close();strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');
  cards=[];elements=[];firstPainted=0;$('falling').replaceChildren();if(scheduler)appendCard();updateTimer();showHome();
 }
@@ -750,7 +772,7 @@ function reset(){
 // interruptions both stop transport, but only the former reveals any keys.
 function frozenIndex(){
  if(practiceCountIn||mode==='challenge')return -1;
- if(mode==='study')return lineIndex(elapsed)>=1?0:-1;
+ if(mode==='study')return elapsed+EPSILON>=stopProgress(cards,mode,labelBars)?0:-1;
  return practiceBlockedIndex(cards,elapsed,labelBars);
 }
 function clearPartialInput(){
@@ -770,6 +792,7 @@ function pause(){
 function openAnswer(next=false){
  const index=frozenIndex();
  if(!running||index<0||next&&mode!=='study')return;
+ if(cards[index].awaitingStart)next=false;
  const target=index+Number(next);
  running=false;strikeFlashAt=-Infinity;
  releaseScreenLock();stopMetronome();clearPartialInput();
@@ -810,7 +833,11 @@ function play(){
  if(finished)reset();
  const opening=mode!=='challenge'&&!started;
  const answer=answerView;
- if(opening){elapsed=topOf(0);audioBarOffset=-1;}
+ if(opening){
+  elapsed=topOf(0);
+  if(mode==='study')cards[0].awaitingStart=true;
+  else audioBarOffset=-1;
+ }
  if(mode!=='challenge')isolateMidiInput();
  answerView=null;reviewRecognizer=null;reviewMatches=[];
  $('practice-tools').hidden=true;
@@ -819,7 +846,7 @@ function play(){
  $('pause-screen').hidden=true;
  run.started=true;started=true;running=true;
  previous=performance.now();
- if(opening)startPracticeCountIn();
+ if(opening&&mode==='practice')startPracticeCountIn();
  if(answer){
   if(mode==='practice')replayFrozenCard(answer.index);
   else answerReturn={from:answerPosition(answer,previous),to:elapsed,at:previous};
@@ -992,6 +1019,10 @@ function paintScene(){
   paintAnswer(cards[answerView.index]);answerView.shown=true;
  }
  if(arrived)answerReturn=null;
+ // Study fades the queue on contact and switches to the chosen answer as
+ // the keyboard starts to rise. Timed practice waits until the keys arrive.
+ const reviewingAnswer=answerView&&(mode==='study'||arrived);
+ const lastVisible=mode==='study'&&blocked>=0?(cards[0].awaitingStart?0:1):Infinity;
  // Only the last fading card and the upcoming labels can be visible.
  const first=Math.max(0,lineIndex(position)-1);
  for(let i=firstPainted;i<first&&i<elements.length;i++)elements[i].hidden=true;
@@ -1000,7 +1031,11 @@ function paintScene(){
   const card=cards[index],el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight,labelBars);
   const opacity=card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
-  el.dataset.pauseFade=String(!!answerView&&arrived&&index!==answerView.index);
+  const fade=reviewingAnswer?index!==answerView.index:index>lastVisible;
+  if(el.dataset.pauseFade!==String(fade)){
+   el.dataset.pauseFade=String(fade);
+   el.setAttribute('aria-hidden',String(fade));
+  }
   el.dataset.landed=String(geometry.landed);
   const waiting=mode==='study'?index>0:blocked>=0&&index>blocked;
   el.dataset.feedback=waiting?'waiting':card.feedback||'waiting';

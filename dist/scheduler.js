@@ -1,4 +1,4 @@
-import {trainingItems,positions,notes,shuffle} from './theory.js';
+import {trainingItems,positions,notes,shuffle,STANDARD_RANGE,STUDY_RANGE} from './theory.js';
 import {historyStats} from './scoring.js';
 
 // In study, either chord can be played first. Each needs at least one
@@ -14,7 +14,8 @@ export class Scheduler{
   this.items=stage.items??trainingItems(stage);
   this.history=new Map(balancedOnly?[]:this.items.map(item=>[item.id,history?historyStats(history[item.id]).weakness:0]));
   this.levels=new Map();
-  this.positions=new Map(this.items.map(item=>[item.id,stage.roots?.get(item.id)??positions(item.pc,item.q,item.inv)]));
+  this.range=balancedOnly?STUDY_RANGE:STANDARD_RANGE;
+  this.positions=new Map(this.items.map(item=>[item.id,stage.roots?.get(item.id)??positions(item.pc,item.q,item.inv,this.range)]));
   this.rng=rng;this.slots=[];this.bag=[];this.rootBags=new Map();this.lastSeen=new Map();this.index=0;this.lastRoot=null;
  }
  record(id,score){
