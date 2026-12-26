@@ -83,14 +83,18 @@ export function currentProgress(results,completed={}){
 }
 // inv rotates the sorted, close-position pitch classes; root remains the anchor.
 export function notes(root,q,inv){const intervals=qualities[q].intervals;return inv===0?intervals.map(n=>root+n):intervals.slice(inv).map(n=>root+n-12).concat(intervals.slice(0,inv).map(n=>root+n));}
-// Study reserves three white keys on each side for chord tones and label margins.
-export const STANDARD_RANGE={firstKey:48,lastKey:84,firstRoot:48,lastRoot:84}; // C3–C6
-export const STUDY_RANGE={firstKey:41,lastKey:88,firstRoot:47,lastRoot:83}; // F2–E6, roots B2–B5
-export function positions(pc,q,inv,range=STANDARD_RANGE){
- if(qualities[q]?.freeOctaves)return [48+pc];
- const {firstRoot,lastRoot,firstKey,lastKey}=range;
+// All modes share F2–E6. B2–B5 leaves three white keys per side for chord tones.
+export const KEYBOARD_RANGE=Object.freeze({firstKey:41,lastKey:88,firstRoot:47,lastRoot:83});
+export function lowestRoot(pc){
+ const {firstRoot}=KEYBOARD_RANGE;
+ return firstRoot+(pc-firstRoot%12+12)%12;
+}
+export function positions(pc,q,inv){
+ const first=lowestRoot(pc);
+ if(qualities[q]?.freeOctaves)return [first];
+ const {lastRoot,firstKey,lastKey}=KEYBOARD_RANGE;
  const roots=[];
- for(let root=firstRoot+(pc-firstRoot%12+12)%12;root<=lastRoot;root+=12){
+ for(let root=first;root<=lastRoot;root+=12){
   if(q===undefined||notes(root,q,inv).every(n=>n>=firstKey&&n<=lastKey))roots.push(root);
  }
  return roots;

@@ -1,6 +1,6 @@
 // The build stamps this cache with the deployed asset fingerprint.
 const CACHE_PREFIX = `voicing-${self.registration.scope}-`;
-const CACHE_NAME = `${CACHE_PREFIX}v23-8f8c963-6cb08385f971`;
+const CACHE_NAME = `${CACHE_PREFIX}v23-ec5d725-ed301d7abd5e`;
 const ASSETS = ['./', './index.html', './style.css', './practice-tips.txt', './app.js', './learning.js', './build.js', './theory.js', './scheduler.js', './scoring.js', './judgment.js', './performance.js',
   './pwa.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const assetURLs = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));

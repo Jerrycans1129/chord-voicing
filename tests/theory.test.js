@@ -42,14 +42,15 @@ test('Level-3 separates root position from all three inversions for every sevent
   }
  }
 });
-test('all voicings are sorted, unique, close-position and fit C3–C6 for every spelling',()=>{
+test('all voicings have B2–B5 roots and sorted, unique tones within F2–E6 for every spelling',()=>{
  for(const stage of stages){
   const items=trainingItems(stage);assert.equal(new Set(items.map(i=>i.id)).size,items.length);
   for(const i of items){
    const roots=positions(i.pc,i.q,i.inv);assert.ok(roots.length);
    for(const root of roots){
     const pitches=i.kind==='note'?[root]:notes(root,i.q,i.inv);
-    assert.ok(pitches.every(n=>n>=48&&n<=84));assert.deepEqual(pitches,[...pitches].sort((a,b)=>a-b));
+    assert.ok(root>=47&&root<=83);assert.equal(root%12,i.pc);
+    assert.ok(pitches.every(n=>n>=41&&n<=88));assert.deepEqual(pitches,[...pitches].sort((a,b)=>a-b));
     assert.equal(new Set(pitches).size,pitches.length);assert.ok(pitches.at(-1)-pitches[0]<12);
    }
   }
@@ -65,13 +66,13 @@ test('comprehensive stages contain exactly their declared qualities',()=>{
  assert.deepEqual(levels.map(s=>[...new Set(s.combos.map(c=>c.q))]),[[0,1],[4,5,6,19],[2,3,8,7,9,10],[0,1,4,5,6,19],[0,1,4,5,6,19,2,3,8,7,9,10]]);
  assert.deepEqual(levels.map(s=>s.id),['level-2','level-3-v2','level-4-v2','level-5-v2','level-6-v2']);
 });
-test('ninth chords have one free-octave node and roots only in the leftmost octave',()=>{
+test('ninth chords use exactly the lowest available root octave B2–A♯3 for all spellings',()=>{
  for(const q of [11,12,13]){
   const node=stages.find(s=>s.id===`quality-${q}`);
   assert.equal(node.children,undefined);
   for(const item of trainingItems(node)){
    assert.equal(item.freeOctaves,true);assert.equal(item.inv,0);
-   assert.deepEqual(positions(item.pc,item.q,item.inv),[48+item.pc]);
+   assert.deepEqual(positions(item.pc,item.q,item.inv),[item.pc===11?47:48+item.pc]);
   }
  }
 });

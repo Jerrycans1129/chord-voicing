@@ -1,10 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {prepareAttempt,stampBoundaries,attackTargets,applyAttack,applyStudyInput,isCorrect,canSettle,activeQuestionIndex} from '../dist/judgment.js';
-import {stages,trainingItems,positions,STUDY_RANGE} from '../dist/theory.js';
+import {stages,trainingItems,positions} from '../dist/theory.js';
 function pair(){return [prepareAttempt({kind:'chord',root:60,q:0,inv:0}),prepareAttempt({kind:'chord',root:57,q:1,inv:0})];}
 test('each distinct adjacent study voicing triggers exactly one transition and leaves A red',()=>{
  for(const stage of stages.filter(s=>s.route==='train')){
-  const cards=trainingItems(stage).flatMap(item=>positions(item.pc,item.q,item.inv,STUDY_RANGE).map(root=>prepareAttempt({...item,root})));
+  const cards=trainingItems(stage).flatMap(item=>positions(item.pc,item.q,item.inv).map(root=>prepareAttempt({...item,root})));
   for(const current of cards)for(const next of cards){
    if(current.root===next.root)continue;
    current.hits.clear();next.hits.clear();

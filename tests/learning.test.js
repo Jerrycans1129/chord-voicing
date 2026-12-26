@@ -66,12 +66,28 @@ test('exact tags honor the current pool, bass, voicing and selected enharmonic s
  assert.deepEqual(match([65,68,73,77]).tags,[]);
  assert.equal(match([65,68,70,73]),null);
 });
+test('recognition tags both edge inversions but keeps open voicings as name-only matches',()=>{
+ const pool=trainingItems(stages.find(s=>s.id==='quality-0'));
+ const recognizer=new LearningRecognizer(pool,pool);
+ const match=keys=>recognizer.match(keys,undefined,{q:0,pc:11});
+ for(const root of [47,59,71,83]){
+  const keys=[root-5,root,root+4];
+  const tag=match(keys).tags[0];
+  assert.equal(tag.label,'B');assert.equal(tag.inv,2);assert.equal(tag.root,root);
+  assert.deepEqual(tag.targets,keys);
+ }
+ const open=match([47,63,78]);
+ assert.equal(open.pc,11);assert.deepEqual(open.tags,[]);
+});
+
 test('ninths share the training target keys, and exact in-pool labels beat ambiguous chord names',()=>{
  const ninth=trainingItems(stages.find(s=>s.id==='quality-11'));
  const recognizer=new LearningRecognizer(ninth,ninth);
  const match=keys=>recognizer.match(keys,undefined,{q:11,pc:0});
  assert.equal(match([48,62,76,79,82]).tags[0].label,'C9');
  assert.deepEqual(match([60,62,76,79,82]).tags,[]);
+ assert.equal(match([47,61,75,78,81]).tags[0].label,'B9');
+ assert.deepEqual(match([59,61,75,78,81]).tags,[]);
  const all=stages.filter(s=>s.kind==='quality').flatMap(trainingItems);
  const both=all.filter(i=>i.label==='Csus2'||i.label==='Gsus4');
  const limited=new LearningRecognizer(both,both.filter(i=>i.label==='Gsus4'));

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Scheduler} from '../dist/scheduler.js';
-import {stages,trainingItems,positions,notes,STUDY_RANGE} from '../dist/theory.js';
+import {stages,trainingItems,positions,notes} from '../dist/theory.js';
 import {prepareAttempt,applyStudyInput} from '../dist/judgment.js';
 test('historical snapshot and session-specific weakness use independent final outcomes',()=>{
  const stage=stages[0],id=trainingItems(stage)[0].id,history={[id]:[10,0,0,0]};
@@ -32,7 +32,7 @@ test('single legal position works even for four distinct selections sharing a ba
  assert.equal(seen.size,4);
 });
 
-test('study reserves three white keys per side for chord tones, with every legal B2–B5 root available',()=>{
+test('study, practice and challenge reserve three white keys per side and share every legal position',()=>{
  const roots=Array.from({length:37},(_,i)=>47+i);
  for(const stage of stages.filter(s=>s.route!=='learn')){
   const study=new Scheduler(stage,{balancedOnly:true}),timed=new Scheduler(stage);
@@ -40,13 +40,13 @@ test('study reserves three white keys per side for chord tones, with every legal
    const legal=roots.filter(root=>root%12===item.pc&&(item.kind==='note'||notes(root,item.q,item.inv).every(n=>n>=41&&n<=88)));
    assert.ok(legal.length>=2,item.id);
    assert.deepEqual(study.positions.get(item.id),legal,item.id);
-   assert.deepEqual(timed.positions.get(item.id),positions(item.pc,item.q,item.inv));
+   assert.deepEqual(timed.positions.get(item.id),legal,item.id);
   }
  }
- assert.deepEqual(positions(11,undefined,undefined,STUDY_RANGE),[47,59,71,83]);
- assert.deepEqual(positions(0,undefined,undefined,STUDY_RANGE),[48,60,72]);
- assert.deepEqual(positions(11,0,2,STUDY_RANGE),[47,59,71,83]);
- assert.deepEqual(positions(11,0,0,STUDY_RANGE),[47,59,71]);
+ assert.deepEqual(positions(11),[47,59,71,83]);
+ assert.deepEqual(positions(0),[48,60,72]);
+ assert.deepEqual(positions(11,0,2),[47,59,71,83]);
+ assert.deepEqual(positions(11,0,0),[47,59,71]);
 });
 
 test('study uses complete balanced bags and every pair supports repeating A and advancing to B',()=>{
@@ -60,7 +60,7 @@ test('study uses complete balanced bags and every pair supports repeating A and 
     const card=prepareAttempt(s.next());
     assert.equal(card.reviewSlot,false);
     assert.equal(card.source,'balanced');
-    assert.ok(positions(card.pc,card.q,card.inv,STUDY_RANGE).includes(card.root));
+    assert.ok(positions(card.pc,card.q,card.inv).includes(card.root));
     if(last){
      assert.notEqual(card.root,last.root);
      for(const key of last.targets)assert.equal(applyStudyInput(last,card,key),false);

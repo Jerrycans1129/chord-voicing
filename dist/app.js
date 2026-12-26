@@ -1,5 +1,5 @@
 import {LearningRecognizer,PracticeRecognizer} from './learning.js';
-import {stages,names,qualities,inversionNames,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle,STANDARD_RANGE} from './theory.js';
+import {stages,names,qualities,inversionNames,curriculum,routes,currentProgress,trainingItems,exerciseKind,shuffle,KEYBOARD_RANGE,lowestRoot} from './theory.js';
 import {BUILD_REVISION} from './build.js';
 import {Scheduler} from './scheduler.js';
 import {VERSION,TOTAL_SECONDS,PRACTICE_SECONDS,scoreFor,colorFor,masteryPercent,historyStats,normalizeBpm,tempoRange,createRun,calculateScore,cleanResults} from './scoring.js';
@@ -88,35 +88,17 @@ async function keepScreenAwake(){
   lock.addEventListener('release',()=>{if(screenLock===lock)screenLock=null;});
  }catch{/* Unsupported or denied wake locks must not interrupt practice. */}
 }
-// Prefer explicit phone signals; screen size (not window size) avoids treating
-// a narrow tablet or desktop window as a phone. The fallback is touch-only.
-function isPhoneDevice(){
- const nav=globalThis.navigator||{},ua=nav.userAgent||'';
- if(/iPad/i.test(ua)||(/Macintosh/i.test(ua)&&nav.maxTouchPoints>1))return false;
- if(nav.userAgentData?.mobile||/iPhone|iPod|Android.*Mobile/i.test(ua))return true;
- const screen=globalThis.screen;
- return !!(screen&&Math.min(screen.width,screen.height)>0&&Math.min(screen.width,screen.height)<=500&&matchMedia('(pointer: coarse)').matches);
-}
-const phoneLayout=isPhoneDevice();
-$('instrument').dataset.phone=String(phoneLayout);
-let keyboardBlurOn=true;
-function updateKeyboardBlur(){
+function updateInstrumentState(opening=false){
  $('instrument').dataset.running=String(running);
  const scene=mode!=='challenge'&&started;
  $('instrument').dataset.practiceScene=String(scene);
- $('instrument').dataset.study=String(mode==='study'&&started);
  $('instrument').dataset.keysUp=String(!!answerView||(scene&&finished));
- // Enter study with the keyboard already down. Only answer previews move it.
- $('keyboard').style.transition=mode==='study'&&!answerView&&!answerReturn?'none':'';
+ // Start with the keyboard down, then animate previews and the results screen.
+ $('keyboard').style.transition=opening?'none':'';
  $('instrument').dataset.midiFeedback=String(!scene||!!answerView||finished);
  $('instrument').dataset.performance=String(!learningActive&&started&&(!finished||scene));
  $('instrument').dataset.challenge=String(mode==='challenge'&&started&&!finished);
  $('instrument').dataset.paused=String(started&&!finished&&!running);
- $('instrument').dataset.hideKeys=String(phoneLayout&&keyboardBlurOn);
- $('keyboard').dataset.obscured=String(running&&keyboardBlurOn&&!phoneLayout);
- $('keyboard-frost').hidden=phoneLayout||!keyboardBlurOn;
- $('keyboard-frost').dataset.obscured=String(running&&keyboardBlurOn&&!phoneLayout);
-
 }
 let metronomeOn=true;
 let audioContext=null,nextAudioBeat=null,lastAudioBeat=-1,audioBarOffset=0;
@@ -186,19 +168,14 @@ function updateTimer(){
 }
 
 const whitePC=[0,2,4,5,7,9,11],centers=new Map(),keyBounds=new Map(),answerDots=new Map(),midiKeys=new Map();
-let keyboardRange;
-function setKeyboardRange(range){
- if(keyboardRange===range)return;
- keyboardRange=range;
- const {firstKey,lastKey}=range;
+function buildKeyboard(){
+ const {firstKey,lastKey}=KEYBOARD_RANGE;
  const pitches=Array.from({length:lastKey-firstKey+1},(_,i)=>firstKey+i);
  const isWhite=midi=>whitePC.includes(midi%12);
  const whiteCount=pitches.filter(isWhite).length;
  const pitchName=midi=>names[midi%12][0]+(Math.floor(midi/12)-1);
  $('instrument').setAttribute('aria-label',`和弦掉落区和 ${pitchName(firstKey)} 至 ${pitchName(lastKey)} 参照键盘`);
- $('instrument').style.setProperty('--white-keys',String(whiteCount));
- centers.clear();keyBounds.clear();answerDots.clear();midiKeys.clear();
- $('keyboard').replaceChildren();$('lanes').replaceChildren();
+ document.documentElement.style.setProperty('--white-keys',String(whiteCount));
  let column=0;
  for(const midi of pitches){
   const white=isWhite(midi),x=(column+(white ? .5 : 0))/whiteCount;
@@ -211,7 +188,6 @@ function setKeyboardRange(range){
   $('keyboard').append(key);
   if(white){const lane=document.createElement('div');lane.className=`lane ${midi%12===0?'octave':''}`;lane.style.left=`${column/whiteCount*100}%`;$('lanes').append(lane);column++;}
  }
- paintMidi();
 }
 // MIDI is input-only: track physical keys separately for each device/channel.
 // Sustain affects visual sounding notes only, never answer recognition.
@@ -371,6 +347,7 @@ $('midi-warning-connect').addEventListener('click',async event=>{
  if(midiInputs.size)$('midi-warning').close();
  else $('midi-warning-description').textContent=$('midi-status').textContent;
 });
+buildKeyboard();
 void connectMidi();
 paintMidi();
 const stageButtons=new Map();
@@ -533,7 +510,7 @@ function closeLearning(){
 function showHome(){
  closeLearning();
  $('practice-count-in').hidden=true;
- $('pause-screen').hidden=true;updateKeyboardBlur();hidePauseControls();$('overlay').hidden=false;$('settings-toggle').hidden=false;$('free-action').hidden=false;updateRoute();
+ $('pause-screen').hidden=true;updateInstrumentState();hidePauseControls();$('overlay').hidden=false;$('settings-toggle').hidden=false;$('free-action').hidden=false;updateRoute();
 }
 // Predict upper-line contacts in active time, including a four-beat preparation.
 function canReachLine(index){
@@ -623,7 +600,7 @@ function showPracticeSummary(){
  sequence.replaceChildren(...tiles);
  $('summary-weak').disabled=!rows.some(isWeakRow);
  $('practice-summary').hidden=false;
- measureSummary();selectSummaryRow(0);updateKeyboardBlur();
+ measureSummary();selectSummaryRow(0);updateInstrumentState();
 }
 function measureSummary(){
  if(!summary)return;
@@ -732,7 +709,7 @@ function cardElement(card){
   const el=document.createElement('div');el.className='card';el.dataset.inv=card.inv;el.dataset.freeOctaves=String(!!card.freeOctaves);el.dataset.size=card.kind==='note'?1:qualities[card.q].intervals.length;
 
   if(card.kind!=='note'){
-   const bounds=keyBounds.get(card.root??48);
+   const bounds=keyBounds.get(card.root??lowestRoot(card.pc));
    const halo=document.createElement('span');halo.className='halo';
    // Keep the label centered while anchoring the halo to the actual key edge.
    const halfKeyWidth=(bounds.right-bounds.left)*50;
@@ -743,7 +720,7 @@ function cardElement(card){
   const chord=document.createElement('span');chord.className='chord';chord.textContent=card.label;
   el.append(chord);
   if(card.freeOctaves){
-   el.setAttribute('aria-label',`${card.label}，根音在最左八度，其余四音可跨八度，五音齐全`);
+   el.setAttribute('aria-label',`${card.label}，根音在最低可用根音八度（B2 至 A♯3），其余四音可跨八度，五音齐全`);
   }
  return el;
 }
@@ -764,7 +741,6 @@ function reset(){
  labelBars=run.kind==='note'?0.25:1;
  if(stage&&mode==='practice')for(const item of stage.items??trainingItems(stage))history[item.id]=countsFor(item.id);
  scheduler=stage?new Scheduler(stage,{history:mode==='practice'?history:null,balancedOnly:mode==='study'}):null;
- setKeyboardRange(scheduler?.range??STANDARD_RANGE);
  updateTrainingHeader();$('result-dialog').close();strikeFlashAt=-Infinity;$('strike').style.setProperty('--strike-flash','0');
  cards=[];elements=[];firstPainted=0;$('falling').replaceChildren();if(scheduler)appendCard();updateTimer();showHome();
 }
@@ -787,7 +763,7 @@ function pause(){
  running=false;strikeFlashAt=-Infinity;
  releaseScreenLock();stopMetronome();
  $('pause-screen').hidden=false;
- updateKeyboardBlur();paintScene();
+ updateInstrumentState();paintScene();
 }
 function openAnswer(next=false){
  const index=frozenIndex();
@@ -802,7 +778,7 @@ function openAnswer(next=false){
  if(!next)paintAnswer(cards[target]);
  $('paused-settings').textContent=mode==='study'?'学习设置':'训练设置';
  $('practice-tools').hidden=false;$('settings-toggle').hidden=false;
- updateKeyboardBlur();paintScene();
+ updateInstrumentState();paintScene();
 }
 function answerPosition(motion,now){
  const t=Math.min(1,Math.max(0,(now-motion.at)/KEYBOARD_MS));
@@ -842,7 +818,6 @@ function play(){
  answerView=null;reviewRecognizer=null;reviewMatches=[];
  $('practice-tools').hidden=true;
  if(learningActive)closeLearning();
- keyboardBlurOn=mode==='challenge';
  $('pause-screen').hidden=true;
  run.started=true;started=true;running=true;
  previous=performance.now();
@@ -854,7 +829,7 @@ function play(){
  syncCards(true);
  if(mode==='challenge')stampBoundaries(cards,elapsed,elapsed,sessionSeconds,bpm,labelBars);
  updateTimer();
- hidePauseControls();updateKeyboardBlur();unlockAudio();
+ hidePauseControls();updateInstrumentState(opening);unlockAudio();
  if(practiceCountIn)scheduleMetronome();
  void keepScreenAwake();$('overlay').hidden=true;
  paintScene();
@@ -877,7 +852,7 @@ function complete(){
   $('finish-score').textContent='训练得分'+calculateScore(run,PRACTICE_SECONDS).score+'，点击屏幕继续';
   $('finish-tip').textContent=tips[Math.floor(Math.random()*tips.length)]??'';
   $('practice-finish').showModal();fitTip();
-  updateKeyboardBlur();paintScene();return;
+  updateInstrumentState();paintScene();return;
  }
  run.seconds=sessionSeconds;
  const result=calculateScore(run);
@@ -1019,10 +994,9 @@ function paintScene(){
   paintAnswer(cards[answerView.index]);answerView.shown=true;
  }
  if(arrived)answerReturn=null;
- // Study fades the queue on contact and switches to the chosen answer as
- // the keyboard starts to rise. Timed practice waits until the keys arrive.
- const reviewingAnswer=answerView&&(mode==='study'||arrived);
- const lastVisible=mode==='study'&&blocked>=0?(cards[0].awaitingStart?0:1):Infinity;
+ // At a freeze keep A and B (only A before the first study attack).
+ // During a preview only the chosen label remains as the keyboard rises.
+ const lastVisible=blocked<0?Infinity:blocked+(cards[blocked].awaitingStart?0:1);
  // Only the last fading card and the upcoming labels can be visible.
  const first=Math.max(0,lineIndex(position)-1);
  for(let i=firstPainted;i<first&&i<elements.length;i++)elements[i].hidden=true;
@@ -1031,7 +1005,7 @@ function paintScene(){
   const card=cards[index],el=elements[index],geometry=labelGeometry(index,position,height,zoneHeight,labelBars);
   const opacity=card.fadeAt===undefined?1:Math.max(0,1-(sessionSeconds-card.fadeAt)/LABEL_FADE_SECONDS);
   el.hidden=geometry.hidden||opacity<=EPSILON;
-  const fade=reviewingAnswer?index!==answerView.index:index>lastVisible;
+  const fade=answerView?index!==answerView.index:index>lastVisible;
   if(el.dataset.pauseFade!==String(fade)){
    el.dataset.pauseFade=String(fade);
    el.setAttribute('aria-hidden',String(fade));
@@ -1083,8 +1057,8 @@ function startMode(nextMode,stage=selection??stages[stageIndex],source=stage){
  if(!canStartTraining(nextMode))return;
  sessionStage=stage;practiceSource=nextMode==='practice'?source:null;
  mode=nextMode;
- if(mode!=='challenge'){bpm=practiceSettings[practiceTempoKey(stage)];keyboardBlurOn=false;metronomeOn=mode==='practice'&&practiceSettings.metronomeOn;}
- else{bpm=exerciseKind(stage)==='note'?90:120;keyboardBlurOn=true;metronomeOn=true;}
+ if(mode!=='challenge'){bpm=practiceSettings[practiceTempoKey(stage)];metronomeOn=mode==='practice'&&practiceSettings.metronomeOn;}
+ else{bpm=exerciseKind(stage)==='note'?90:120;metronomeOn=true;}
  reset();play();
 }
 $('pause-screen').addEventListener('click',e=>e.stopPropagation());
@@ -1103,7 +1077,7 @@ function openLearning(q,pc,inv,spelling){
  const kinds=q===undefined?[]:qualityOrder;
  learningState={q,pc,inv,spelling,kinds,active:false,tags:[]};
  isolateMidiInput();configureLearningRecognizer();
- learningActive=true;keyboardBlurOn=false;updateKeyboardBlur();
+ learningActive=true;updateInstrumentState();
  $('instrument').dataset.learning='true';$('overlay').hidden=true;$('learning').hidden=false;$('settings-toggle').hidden=true;
  $('learning-disconnected').hidden=true;$('free-action').hidden=true;
  $('learning-title').textContent=q===undefined?'单音识别':qualities[q].name+'和弦';
@@ -1373,7 +1347,8 @@ document.addEventListener('click',event=>{
  if(event?.detail&&(!start||start.answer!==answerView||start.card!==cards[frozenIndex()]))return;
  if(answerView){play();return;}
  if(!running||frozenIndex()<0)return;
- const line=$('performance-frost').getBoundingClientRect().top;
+ // The full visible stroke of L1 belongs to R2.
+ const line=$('strike').getBoundingClientRect().top;
  openAnswer(event.clientY<line);
 });
 function backgroundSession(){pause();clearMidi();releaseAudio();}

@@ -12,8 +12,8 @@ import * as performance from '../dist/performance.js';
 function session(extras={},connected=true){
  const nodes=new Map(),documentHandlers={},alerts=[];
  const element=()=>({open:false,click(){this.clicked=true;},showModal(){this.open=true;},close(){this.open=false;},style:{setProperty(key,value){this[key]=value;}},dataset:{},hidden:false,textContent:'',value:'',clientHeight:300,setAttribute(key,value){this.attributes??={};this.attributes[key]=value;},children:[],append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},handlers:{},addEventListener(type,fn){this.handlers[type]=fn;},queries:new Map(),querySelector(selector){if(!this.queries.has(selector))this.queries.set(selector,element());return this.queries.get(selector);},scrollLeft:0,scrollIntoView(){},setPointerCapture(){},hasPointerCapture(){return false;},releasePointerCapture(){}});
- const get=id=>{if(!nodes.has(id)){const node=element();if(id==='performance-frost'){node.clientHeight=96;node.getBoundingClientRect=()=>({top:204});}nodes.set(id,node);}return nodes.get(id);};
- const context=vm.createContext({alert:message=>alerts.push(message),...theory,...learning,BUILD_REVISION,Scheduler,...scoring,...judgment,...performance,now:0,document:{getElementById:get,createElement:element,addEventListener(type,fn){documentHandlers[type]=fn;}},localStorage:{getItem(key){return key==='voicing-stage'?'0':key==='voicing-bpm'?'60':null;},setItem(){}},performance:{now:()=>context.now},matchMedia:()=>({addEventListener(){}}),requestAnimationFrame(){},...extras});
+ const get=id=>{if(!nodes.has(id)){const node=element();if(id==='performance-frost')node.clientHeight=96;if(id==='strike')node.getBoundingClientRect=()=>({top:202,bottom:204});nodes.set(id,node);}return nodes.get(id);};
+ const context=vm.createContext({alert:message=>alerts.push(message),...theory,...learning,BUILD_REVISION,Scheduler,...scoring,...judgment,...performance,now:0,document:{documentElement:element(),getElementById:get,createElement:element,addEventListener(type,fn){documentHandlers[type]=fn;}},localStorage:{getItem(key){return key==='voicing-stage'?'0':key==='voicing-bpm'?'60':null;},setItem(){}},performance:{now:()=>context.now},matchMedia:()=>({addEventListener(){}}),requestAnimationFrame(){},...extras});
  vm.runInContext(readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),context);
  // Legacy timeline fixtures use 90 BPM; mode entry tests exercise production defaults.
  vm.runInContext('bpm=90',context);
@@ -21,7 +21,7 @@ function session(extras={},connected=true){
  if(connected)vm.runInContext("midiInputs.set('fixture',{state:'connected'})",context);
  return {run:code=>vm.runInContext(code,context),nodes,documentHandlers,alerts};
 }
-// The mock scene is 300px tall with the upper line at y=204.
+// The 300px scene has a 2px upper line spanning y=202 to the top of R2 at y=204.
 function tapScene({nodes,documentHandlers},y=260,move=0,keyboard=false){
  const area=nodes.get('instrument').handlers;
  const e={pointerId:7,button:0,isPrimary:true,clientX:100,clientY:y,target:{closest:selector=>keyboard&&selector.includes('#keyboard')}};
@@ -58,23 +58,27 @@ test('wake lock rejection does not interrupt training',async()=>{
 
 
 
-test('phone detection preserves tablet and desktop layouts, including desktop-style iPad UA',()=>{
- const cases=[
-  {ua:'Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile',width:412,height:915,touch:5,coarse:true,phone:true},
-  {ua:'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Mobile',width:768,height:1024,touch:5,coarse:true,phone:false},
-  {ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari',width:820,height:1180,touch:5,coarse:true,phone:false},
-  {ua:'Mozilla/5.0 (Linux; Android 15; Tablet) Safari',width:800,height:1280,touch:5,coarse:true,phone:false},
-  {ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari',width:1440,height:900,touch:0,coarse:false,phone:false},
-  {ua:'',width:390,height:844,touch:5,coarse:true,phone:true},
-  {ua:'',width:844,height:390,touch:5,coarse:true,phone:true},
-  {ua:'',width:400,height:900,touch:0,coarse:false,phone:false}
- ];
- for(const c of cases){
-  const {run,nodes}=session({navigator:{userAgent:c.ua,maxTouchPoints:c.touch},screen:{width:c.width,height:c.height},matchMedia:query=>({matches:query==='(pointer: coarse)'&&c.coarse,addEventListener(){}})});
-  assert.equal(nodes.get('instrument').dataset.phone,String(c.phone),c.ua);
-  run('play()');
-  assert.equal(nodes.get('keyboard').dataset.obscured,String(!c.phone),c.ua);
- }
+test('recognition, study, practice, free practice and challenge reuse the same keyboard and lanes',()=>{
+ const {run,nodes}=session();
+ run('const keys=[...midiKeys.values()],lanes=[...$("lanes").children]');
+ const check=()=>{
+  assert.equal(nodes.get('keyboard').children.length,48);
+  assert.equal(nodes.get('lanes').children.length,28);
+  assert.equal(run("document.documentElement.style['--white-keys']"),'28');
+  assert.match(nodes.get('instrument').attributes['aria-label'],/F2 至 E6/);
+  assert.ok(run('keys.every((key,i)=>midiKeys.get(i+41)===key)&&lanes.every((lane,i)=>$("lanes").children[i]===lane)'));
+  assert.ok(run('centers.get(47)===.125&&centers.get(83)===.875&&answerDots.has(41)&&answerDots.has(88)'));
+ };
+ run("selectNode('quality-0');startLearning()");check();
+ run("showHome();selectNode('level-6-v2');startLearning()");check();
+ run("complete();startMode('practice')");check();
+ run("complete();$('practice-finish').close();showPracticeSummary()");check();
+ run("startMode('practice',{name:'自由训练',items:catalogue.slice(0,4)})");check();
+ run("complete();selectNode('level-6-v2');startMode('challenge')");check();
+ assert.equal(nodes.get('instrument').dataset.challenge,'true');
+ assert.equal(nodes.get('instrument').dataset.keysUp,'false');
+ run('pause()');check();
+ assert.equal(nodes.get('instrument').dataset.keysUp,'false');
 });
 
 
@@ -479,8 +483,8 @@ test('practice uses challenge scheduling, cadence and keyboard-free layout witho
   assert.equal(run('scheduler instanceof Scheduler'),true);
   assert.equal(run('metronomeOn'),false);assert.equal(run('bpm'),90);
   assert.equal(nodes.get('instrument').dataset.performance,'true');
-  assert.equal(nodes.get('keyboard-frost').hidden,true);
-  assert.equal(nodes.get('instrument').dataset.hideKeys,'false');
+  assert.equal(nodes.get('instrument').dataset.keysUp,'false');
+  assert.equal(nodes.get('keyboard').style.transition,'none');
   assert.equal(nodes.get('instrument').dataset.midiFeedback,'false');
   assert.equal(run('elements[0].style.transform'),'translateY(168px)');
   assert.equal(nodes.get('practice-count-in').textContent,'3');
@@ -976,7 +980,7 @@ test('learning selects both enharmonic labels and marks their tones across the k
  assert.equal(buttons.filter(b=>b.attributes['aria-pressed']==='true').length,2);
  assert.ok(buttons.filter(b=>b.attributes['aria-pressed']==='true').every(b=>b.dataset.pc==='1'));
  assert.equal(run('answerDots.get(84).hidden'),true);
- assert.ok(run('[49,61,73].every(n=>!answerDots.get(n).hidden&&answerDots.get(n).dataset.root==="true")'));
+ assert.ok(run('[49,61,73,85].every(n=>!answerDots.get(n).hidden&&answerDots.get(n).dataset.root==="true")'));
  run('judgeMidi(49);judgeMidi(53);judgeMidi(56);judgeMidi(58)');
  assert.equal(run('learningState.pc'),10);
  assert.equal(buttons.filter(b=>b.attributes['aria-pressed']==='true').length,2);
@@ -1167,14 +1171,28 @@ test('a bottom correction after zero completes immediately with the original gra
  assert.equal(run('run.total'),1);assert.equal(run('run.correct'),0);
 });
 
-test('queued labels fade after the keyboard arrives and return on the first preparation beat',()=>{
- const {run}=session();
- run("startMode('practice');now=6000;render(now);openAnswer();const current=answerView.index;now+=249;render(now)");
- assert.ok(run("elements.every(el=>el.dataset.pauseFade==='false')"));
- run('now+=1;render(now)');
- assert.ok(run("elements.length>1&&elements.every((el,i)=>el.dataset.pauseFade===String(i!==current))"));
- run('play()');
- assert.ok(run("practiceCountIn.beats===0&&elements.every(el=>el.dataset.pauseFade==='false')"));
+test('practice freezes on a later A, fades C onward and isolates A as the keyboard starts rising',()=>{
+ for(const [id,duration] of [['notes-all',500],['level-2',2000]]){
+  const app=session(),{run,nodes}=app;
+  run(`selectNode('${id}');practiceSettings.bpm=practiceSettings.noteBpm=120;startMode('practice');
+   now=2000;for(const key of cards[0].targets)judgeMidi(key);
+   now+=2*${duration}-1;render(now);`);
+  assert.ok(run("frozenIndex()===-1&&elements.every(el=>el.dataset.pauseFade==='false')"));
+  run('now++;render(now);const [a,b]=cards.slice(1)');
+  assert.ok(run("frozenIndex()===1&&elements.length>=4&&elements.every((el,i)=>el.dataset.pauseFade===String(i>2))"));
+  assert.equal(nodes.get('instrument').dataset.keysUp,'false');
+  tapScene(app,201);
+  assert.ok(run('running&&!answerView&&frozenIndex()===1'));
+  tapScene(app,202); // The top pixel of L1 belongs to R2.
+  assert.equal(nodes.get('instrument').dataset.keysUp,'true');
+  assert.ok(run("answerView.index===1&&elements.slice(1).every((el,i)=>el.dataset.pauseFade===String(i!==0))"));
+  run('now+=250;render(now);play()');
+  assert.ok(run("practiceCountIn.targetIndex===1&&practiceCountIn.beats===0&&elements.every(el=>el.dataset.pauseFade==='false')"));
+  run(`now+=2000+${duration};render(now)`);
+  assert.ok(run("cards[1]===a&&cards[2]===b&&frozenIndex()===1&&elements[3].dataset.pauseFade==='true'"));
+  run('for(const key of a.targets)judgeMidi(key)');
+  assert.ok(run("practiceCountIn.targetIndex===2&&elements[3].dataset.pauseFade==='false'&&run.total===2&&run.correct===1"));
+ }
 });
 
 test('paused arpeggios clear when the last physical octave is released or disconnected',async()=>{
@@ -1228,17 +1246,17 @@ test('only full on-node sessions advance progress, including a scoreless complet
 
 test('position summaries snap down only after the drag and repeated weak runs return to the full bank',()=>{
  const {run,nodes}=session();run(`selectNode('learn-notes');startMode('practice');
-  const original=sessionStage,cItem=scheduler.items.find(i=>i.name==='C');
-  function grade(root,first,last){const card=prepareAttempt({...cItem,root});card.attempted=true;card.firstBeatCorrect=first;
+  const original=sessionStage,bItem=scheduler.items.find(i=>i.name==='B');
+  function grade(root,first,last){const card=prepareAttempt({...bItem,root});card.attempted=true;card.firstBeatCorrect=first;
    if(last)applyAttack(card,root);settleCard(card);}
-  grade(48,true,true);grade(60,false,true);grade(60,false,false);grade(72,false,false);
-  for(let i=0;i<5;i++)grade(84,i!==0,i!==0);
+  grade(47,true,true);grade(59,false,true);grade(59,false,false);grade(71,false,false);
+  for(let i=0;i<5;i++)grade(83,i!==0,i!==0);
   sessionSeconds=900;complete();`);
  nodes.get('practice-finish').handlers.click({stopPropagation(){}});
- assert.deepEqual(Array.from(run('summary.rows.map(r=>r.item.root)')),[72,60,84]);
+ assert.deepEqual(Array.from(run('summary.rows.map(r=>r.item.root)')),[71,59,83]);
  assert.equal(nodes.get('finish-score').textContent,'训练得分33，点击屏幕继续');
  assert.equal(nodes.get('summary-sequence').children.length,3);
- assert.equal(run('answerDots.get(72).hidden'),false);
+ assert.equal(run('answerDots.get(71).hidden'),false);
  const surface=nodes.get('summary-items');
  surface.handlers.pointerdown({pointerId:1,isPrimary:true,button:0,clientY:30});
  surface.handlers.pointermove({pointerId:1,clientY:48});
@@ -1247,14 +1265,14 @@ test('position summaries snap down only after the drag and repeated weak runs re
  run('now+=100'); // Hold before release to suppress momentum.
  surface.handlers.pointerup({type:'pointerup',pointerId:1,clientY:48});
  run('now+=60;render(now)');assert.ok(run('summary.offset>18&&summary.index===null'));
- run('now+=150;render(now)');assert.equal(run('summary.index'),1);assert.equal(run('answerDots.get(60).hidden'),false);
+ run('now+=150;render(now)');assert.equal(run('summary.index'),1);assert.equal(run('answerDots.get(59).hidden'),false);
  const click=id=>nodes.get(id).handlers.click({stopPropagation(){}});
  click('summary-weak');
- assert.deepEqual(new Set(Array.from(run('Array.from({length:30},()=>scheduler.next().root)'))),new Set([60,72,84]));
+ assert.deepEqual(new Set(Array.from(run('Array.from({length:30},()=>scheduler.next().root)'))),new Set([59,71,83]));
  assert.equal(run('scheduler.items.length'),1);assert.equal(run('cards[0].recorded'),undefined);
- run('grade(72,false,false);complete()');click('practice-finish');click('summary-weak');
- assert.ok(run('Array.from({length:10},()=>scheduler.next()).every(i=>i.root===72)'));
- run('grade(72,true,true);complete()');click('practice-finish');
+ run('grade(71,false,false);complete()');click('practice-finish');click('summary-weak');
+ assert.ok(run('Array.from({length:10},()=>scheduler.next()).every(i=>i.root===71)'));
+ run('grade(71,true,true);complete()');click('practice-finish');
  assert.equal(nodes.get('summary-weak').disabled,true);
  click('summary-retry');assert.ok(run('sessionStage===original&&scheduler.items.length===17'));
 });
@@ -1585,30 +1603,45 @@ test('study fades the entire tail on contact, then accepts B immediately, for si
  }
 });
 
-test('only study uses 28 white keys and shows and accepts chord tones at F2 and E6',async()=>{
- const app=midiSession(),{run,nodes,send}=app;await run('connectMidi()');
- for(const [label,inv,root,tones] of [['Csus4',1,48,[41,43,48]],['A',0,81,[81,85,88]]]){
-  run(`selectNode('level-6-v2');{
+test('F2 and E6 chord tones are playable across modes and visible in study and practice answers',async()=>{
+ for(const mode of ['study','practice','challenge'])for(const [label,inv,root,tones] of [['Csus4',1,48,[41,43,48]],['A',0,81,[81,85,88]]]){
+  const app=midiSession(),{run,send}=app;await run('connectMidi()');
+  run(`selectNode('level-6-v2');practiceSettings.bpm=120;
    const stage=stages[stageIndex],item=trainingItems(stage).find(i=>i.label==='${label}'&&i.inv===${inv});
-   startMode('study',{...stage,items:[item],roots:new Map([[item.id,[${root}]]])});
-  }`);
-  assert.equal(nodes.get('keyboard').children.length,48);
-  assert.equal(nodes.get('lanes').children.length,28);
-  assert.equal(nodes.get('instrument').style['--white-keys'],'28');
-  assert.match(nodes.get('instrument').attributes['aria-label'],/F2 至 E6/);
-  assert.ok(run('midiKeys.size===48&&centers.get(47)===.125&&centers.get(83)===.875'));
-  tapScene(app,100);
-  assert.deepEqual(Array.from(run('[...answerDots].filter(([,dot])=>!dot.hidden).map(([n])=>n)')),tones);
-  tapScene(app,260);
+   startMode('${mode}',{...stage,items:[item],roots:new Map([[item.id,[${root}]]])});
+   const a=cards[0];`);
+  if(mode==='practice')run('now=4000;render(now)');
+  if(mode!=='challenge'){
+   tapScene(app,260);
+   assert.deepEqual(Array.from(run('[...answerDots].filter(([,dot])=>!dot.hidden).map(([n])=>n)')),tones);
+   tapScene(app,260);
+  }
+  run("now+=mode==='challenge'?4000:mode==='practice'?2000:0;render(now)");
   for(const n of tones)send([144,n,90]);
-  assert.ok(run("frozenIndex()===-1&&cards[0].feedback==='correct'"));
+  assert.ok(run("frozenIndex()===-1&&a.feedback==='correct'"));
   for(const n of tones)send([128,n,0]);
-  run('complete()');
-  assert.equal(nodes.get('keyboard').children.length,37);
-  assert.equal(nodes.get('lanes').children.length,22);
-  assert.equal(nodes.get('instrument').style['--white-keys'],'22');
-  assert.match(nodes.get('instrument').attributes['aria-label'],/C3 至 C6/);
-  assert.ok(run('!midiKeys.has(41)&&!answerDots.has(88)&&centers.get(48)===.5/22&&centers.get(84)===21.5/22'));
+  run('now+=2000;render(now)');
+  if(mode==='study')assert.ok(run('frozenIndex()===0&&cards[0]===a'));
+  if(mode==='practice')assert.ok(run('a.practicePassed&&run.total===1&&run.correct===0'));
+  if(mode==='challenge')assert.ok(run('run.total===1&&run.correct===1'));
+ }
+});
+
+test('free practice answers and replays keep B ninth roots on B2 and allow the other tones across octaves',()=>{
+ for(const label of ['B9','Bm9','Bmaj9']){
+  const app=session(),{run}=app;
+  run(`const item=catalogue.find(i=>i.label==='${label}');
+   practiceSettings.bpm=120;startMode('practice',{name:'自由训练',items:[item]});
+   const a=cards[0];now=4000;render(now)`);
+  assert.equal(run('a.root'),47);
+  tapScene(app,260);
+  assert.ok(run("!answerDots.get(47).hidden&&[59,71,83].every(n=>answerDots.get(n).hidden)"));
+  assert.ok(run('a.targets.slice(1).every(n=>!answerDots.get(n).hidden&&!answerDots.get(n+24).hidden)'));
+  tapScene(app,260);
+  run('now+=2000;judgeMidi(59)');
+  assert.equal(run('a.wrong'),true);
+  run('judgeMidi(47);for(const pitch of a.targets.slice(1))judgeMidi(pitch+24);now+=2000;render(now)');
+  assert.ok(run('a.practicePassed&&run.total===1&&run.correct===0'));
  }
 });
 
@@ -1639,7 +1672,7 @@ test('study previews B only when the keys arrive and returns to the untouched fr
  run("selectNode('triads-uniform');startLearning();for(const n of cards[0].targets)judgeMidi(n);now=6000;render(now);judgeMidi(1);const a=cards[0],b=cards[1],original=elements.map(e=>e.style.transform)");
  const dots=()=>Array.from(run('[...answerDots].filter(([,d])=>!d.hidden).map(([n])=>n)'));
  for(const next of [true,false]){
-  tapScene(app,next?100:270);
+  tapScene(app,next?201:203);
   assert.equal(run('answerView.index'),Number(next));
   assert.equal(nodes.get('instrument').dataset.keysUp,'true');
   assert.ok(run("elements.every((el,i)=>el.dataset.pauseFade===String(i!==answerView.index))"));

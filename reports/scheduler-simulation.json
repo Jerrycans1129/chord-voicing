@@ -700,7 +700,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5996
+      "reviews": 5995
     },
     {
       "stage": "level-2",
@@ -756,7 +756,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5998
+      "reviews": 5997
     },
     {
       "stage": "level-3-v2",
@@ -812,7 +812,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5997
+      "reviews": 5996
     },
     {
       "stage": "level-4-v2",
@@ -840,7 +840,7 @@
       "seed": 20261101,
       "mode": "challenge",
       "cards": 20000,
-      "reviews": 5995
+      "reviews": 5998
     },
     {
       "stage": "level-6-v2",

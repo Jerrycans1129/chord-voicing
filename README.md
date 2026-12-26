@@ -1,4 +1,4 @@
-# Voicing · 和弦转位训练 · v0.11.0
+# Voicing · 和弦转位训练 · v0.12.0
 
 面向实体钢琴或电子键盘的视觉训练工具。纯 HTML/CSS/JavaScript，无外部依赖、在线字体或远程资源；构建时校验练琴提示语并注入提交编号与缓存标识。支持安装为 PWA，并在首次加载、缓存完成后离线训练。
 
@@ -12,15 +12,13 @@ npm start
 
 ## 训练与闯关
 
-手型学习、专注训练和闯关共用以下术语。
+所有模式共用 **F2–E6** 参照键盘（K），中央 C 为 C4。单音目标和和弦根音限定在 **B2–B5**。同一演奏位置在手型学习、专注训练和闯关中对齐同一个琴键，收起键盘后音轨和标签位置保持不变。区域、界线和标签的别名见[中英术语表](#中英术语表)。
 
-| 名称 | 含义 |
-| --- | --- |
-| 标签 | 随节拍下落、展示单音或和弦名称及适用转位信息的框体。依次下落的一组标签称为标签序列。 |
-| 上界线 | 标签下落时遇到的第一条线。标签下边缘到达此线时，该题进入演奏区。 |
-| 下界线 | 标签下落时遇到的第二条线，即演奏区底线。触线同样以标签下边缘为准。 |
-| 出题区 | 上界线上方的区域。 |
-| 演奏区 | 上界线与下界线之间的区域。 |
+键盘共有 28 个白键和 20 个黑键。根音范围两端各留三个白键的宽度，和弦的其他组成音可以使用这些琴键。例如 B 大三和弦第二转位可以出在 F♯2–B2–D♯3 或 F♯5–B5–D♯6。请按标签指定的位置弹奏。自由训练、统计明细和薄弱项重练沿用相同的键位。
+
+属九、小九、大九使用**最低可用根音八度 B2–A♯3**。例如 B9 必须弹 B2，C9 必须弹 C3，其余四音可以跨八度。加九（add9）和小加九（m(add9)）仍按密集排列的位置判定。
+
+### 主页入口
 
 主页从上到下是「学习」「训练」「闯关」三条同步横向滚动的路线。松手后惯性减速，再次按下可停止，滚动不吸附也不改变选中节点。同一阶段的节点上下对齐，竖直虚线分隔阶段。主页「训练」始终可用，点击后直接打开 30 分钟专注训练设置。题库取自当前所选节点，未选择时使用推荐节点。推荐位置按阶段先练后闯，依次寻找第一个未完成的训练节点或未满三星的 Level。全部达成时定位到 Level-6。任意节点均可自行进入。
 
@@ -58,7 +56,7 @@ Level-3 包含属七、小七、大七和小大七。大三和弦加小七度或
 | 7音在远端 | 原位 | C–E♭–G–**B** | 48 | 68 |
 | 7音在近端 | 第一、第二、第三转位混练 | E♭–G–**B**–C、G–**B**–C–E♭、**B**–C–E♭–G | 144 | 204 |
 
-手型学习和专注训练共用所选节点的拼写和转位，允许的八度范围不同。每组都包含四种七和弦的全部 12 个根音，黑键根音保留升降号两种拼写。两组合计覆盖 Level-3 的 192 个手型和 272 个独立拼写题项。若想单练某个转位，可进入自由训练，按转位筛选后选题。Level-5「核心和弦综合」合并 Level-2 和 Level-3，Level-6「基础和弦综合」再加入 Level-4 的六种色彩和弦。
+手型学习和专注训练共用所选节点的拼写、转位和可用八度。每组都包含四种七和弦的全部 12 个根音，黑键根音保留升降号两种拼写。两组合计覆盖 Level-3 的 192 个手型和 272 个独立拼写题项。若想单练某个转位，可进入自由训练，按转位筛选后选题。Level-5「核心和弦综合」合并 Level-2 和 Level-3，Level-6「基础和弦综合」再加入 Level-4 的六种色彩和弦。
 
 以 60 BPM 连续专注训练 30 分钟，扣除开场四拍，最多可答 449 题。按每 10 题中 7 题均衡抽取的规则，无需补弹或重演时，「7音在近端」最迟在第 294 题（19 分 40 秒）覆盖全部 204 个拼写题项。这里按拼写和转位计数，不区分八度。补弹后的预备拍和查看答案后的重演都会占用训练时间。
 
@@ -72,33 +70,31 @@ Level-3 包含属七、小七、大七和小大七。大三和弦加小七度或
 
 **训练和闯关路线的手型学习**需要连接 MIDI 设备。按所选节点的拼写和转位均衡洗牌，每个题项在合法八度间轮换。可用八度多的根音不会因此增加出题次数。每次进入默认静音，可在查看答案时打开节拍器，开关与专注训练分开。手型学习不限时，无倒计时、得分、正确率和错题加权，不读写逐题历史，不改变训练圆点、闯关星级或推荐进度。退出后主页保留当前节点的选中状态。
 
-手型学习的屏幕键盘覆盖 **F2–E6**，共 28 个白键、20 个黑键。单音标签和和弦根音限定在 **B2–B5**，两端各留三个白键的宽度。和弦的其他组成音可用整个键盘。例如 B 大三和弦第二转位可以弹 F♯2–B2–D♯3，也可以弹 F♯5–B5–D♯6。每题都要按标签指定的八度弹奏。
-
 #### 如何换题
 
-**首题**只显示 A，标签下边缘贴在上界线。没有预备拍，可以一直等。弹错时 A 标红，弹齐正确的音后立即带动整列下降，后续标签同步淡入。若已开启节拍器，第一拍从此刻开始。下降期间只识别 A。
+**手型学习首题**只显示标签 A，下边缘贴在上界线（L1）。没有预备拍，可以一直等。弹错时 A 标红，弹齐正确的音后立即带动整列下降，后续标签同步淡入。若已开启节拍器，第一拍从此刻开始。下降期间只识别 A。
 
-**触线冻结**发生在 A 到达下界线、B 同时到达上界线的一刻。整列停住，C 及后续标签立即开始淡出，持续 180 毫秒。琴键保持收起。此时即可反复弹奏 A 或直接弹 B，无需等动画结束。
+**交接时刻**，标签 A 到达下界线（L2），下一标签 B 同时到达 L1。手型学习每次都冻结，专注训练仅在 A 未弹对时冻结。冻结时整列停住，A 和已有的 B 保持可见，标签 C 及更后面的标签立即开始淡出，持续 180 毫秒。K 保持收起，动画期间即可弹奏。
 
 为区分重复弹奏和换题，A 和 B 可以有共有音，但各自至少有一个对方不含的实际琴键。若两题键位完全相同，或一题包含另一题的全部键位，系统会为 B 选择其他合法八度，保留和弦名称和转位。例如 Csus2 原位和 Gsus4 第一转位都能弹成 C4–D4–G4，在手型学习中相邻出现时会错开八度。专注训练和正式闯关不受此限制。
 
-- 弹对 A 保持或恢复正常颜色，清空本轮 A 和 B 的累计，等待再次弹奏。弹错 A 立即标红，不弹或缺音不因等待而变色。
+- 手型学习冻结后，可以反复弹 A 或直接弹 B。弹对 A 保持或恢复正常颜色，清空本轮 A 和 B 的累计，等待再次弹奏。弹错 A 立即标红，不弹或缺音不因等待而变色。
 - 完整弹对 B 后，A 按同样的错音规则变红并在 180 毫秒内淡出。B 立即带动整列下降，C 及后续标签从原位置淡入。B 触底后可以反复练习 B，或弹下一题继续。
 - 和弦可逐音弹奏。每次换题都要重新按下共有音。延音踏板和一直按住的键不会自动计入下一题。
-- 专注训练按节拍连续推进，仅在 A 触底仍未弹对时冻结。此时只识别 A。直接补弹正确后，A 红色淡出，预备四拍再进入 B。
+- 专注训练冻结后只识别 A。补弹正确后，A 红色淡出，后续标签从预备拍开始淡入，四拍后进入 B。若已到末题，按计时结束规则收尾。
 
 #### 冻结时查看答案
 
 | 操作 | 专注训练 | 手型学习 |
 | --- | --- | --- |
-| 点击演奏区或按空格 | 查看 A | 查看 A |
-| 点击出题区任意位置 | 无响应 | 首题等待时查看 A，触底冻结后查看 B |
-| 展示答案时轻点画面（包括琴键）或按空格 | 从 A 的上界线起点预备四拍，再次演奏 A | 首题等待时回到上界线，触底后回到下界线。保留原颜色，无预备拍 |
+| 点击演奏区 R2（含 L1）或按空格 | 查看 A | 查看 A |
+| 点击出题区 R1 | 无响应 | 首题等待时查看 A，触底冻结后查看 B |
+| 展示答案时轻点画面（包括 K）或按空格 | 从 L1 预备四拍，重演 A | 首题等待时回到 L1，触底后回到 L2。保留原颜色，无预备拍 |
 | 左上角退出图标 | 结算本次训练 | 返回主页，保留当前节点 |
 
 预备和下降期间轻点画面或按空格不会暂停。两种模式均已取消上滑回看。单次移动超过 8 CSS 像素即忽略，不触发轻点。退出图标在预备、下降、冻结及查看答案时均可使用。
 
-查看 A 时，A 留在或退回上界线。查看 B 时，B 保持原位，琴键到位后显示 B 的答案。琴键升降各用 250 毫秒。手型学习中，琴键开始升起时其他标签同步淡出。关闭答案后恢复查看前的标签。专注训练仍在琴键到位后淡出其他标签。
+两种模式查看答案时，K 开始升起的同时，其余可见标签开始淡出。K 升降各用 250 毫秒，标签淡入和淡出各用 180 毫秒。查看 A 时，A 留在或退回 L1。手型学习查看 B 时，B 保持原位，K 到位后显示 B 的答案。关闭答案时，手型学习恢复原先的等待或冻结状态。专注训练重新预备四拍，后续标签从第一拍开始淡入。
 
 展示答案期间可用实体 MIDI 试弹本场题库，名称按拼写和转位匹配，多项命中时逐行展示，正在查看的题排在最上方。松开全部组成音或按下非组成音会清除名称，组成音的其他八度仍有效。完整识别后清除其他候选的残留累计，保留继续扩展和弦的可能，例如 C 加 B♭ 得到 C7。试弹不换题、不计分，关闭答案时清空试弹累计。
 
@@ -118,9 +114,9 @@ Level-3 包含属七、小七、大七和小大七。大三和弦加小七度或
 
 手型学习弹对首题即开始下落。专注训练开场时首题标签贴在上界线上方，原地预备四拍（3、2、1、GO!），下一拍进入演奏区。闯关开场标签下落八拍，最后四拍显示提示。和弦四拍一题，单音一拍一题，节拍器每四拍一个重拍。A 到下界与 B 到上界是同一时刻。闯关和正常通过的专注训练在此刻切换判定对象，此前的按键只归 A，压线起只归 B。专注训练中 A 未通过时，按键继续用于纠正 A。手型学习则从此刻起接受 A、B 两题的按键。只有闯关开场和专注训练四拍预备的末尾保留一个三十二分音符的提前输入。
 
-新 Note On 可按任意顺序累计组成音。Note Off、力度 0、踏板和未松手的重复 Note On 不产生答案。非目标音清除本轮匹配。弹齐时仍按着外音也会清空本轮累计，须完整重弹才能恢复。弹齐后松手保留正确状态。专注训练和闯关中，和弦弹错音立即标红，首拍结束时仅缺音标黄，窗口中弹齐即恢复中性色，触底仍未对标红。首拍检测早于第二拍起点的按键。单音在拍内保持中性色，只在触底时检测一次，错音或漏弹标红。密集排列题要求指定八度和转位。属九、小九、大九指定最左八度的根音，其余组成音可跨八度。学习路线的识别页、专注训练和闯关仍使用 C3–C6 参照键盘。
+新 Note On 可按任意顺序累计组成音。Note Off、力度 0、踏板和未松手的重复 Note On 不产生答案。非目标音清除本轮匹配。弹齐时仍按着外音也会清空本轮累计，须完整重弹才能恢复。弹齐后松手保留正确状态。专注训练和闯关中，和弦弹错音立即标红，首拍结束时仅缺音标黄，窗口中弹齐即恢复中性色，触底仍未对标红。首拍检测早于第二拍起点的按键。单音在拍内保持中性色，只在触底时检测一次，错音或漏弹标红。密集排列题要求指定八度和转位。
 
-add9 的九音折入同一八度，保留三音，因此不是 sus2。以 C 为例，四个位置依次是 D3–E3–G3–C4、E3–G3–C4–D4、G3–C4–D4–E4、C4–D4–E4–G4。生成密集排列题时，所有组成音都须落在当前模式的键盘范围内。
+add9 的九音折入同一八度，保留三音。以 C 为例，四个位置依次是 D3–E3–G3–C4、E3–G3–C4–D4、G3–C4–D4–E4、C4–D4–E4–G4。生成密集排列题时，所有组成音都须落在 F2–E6 内。
 
 sus2 与 sus4 的部分配音会出现相同实际琴键，例如 Csus2 与 Gsus4；保留题目指定的和弦身份及独立薄弱项。
 
@@ -175,11 +171,78 @@ Web MIDI 需要支持它的浏览器及 HTTPS 或 localhost。支持多设备、
 | 此次无命中 | 保留上次命中或手选的名称、标签及圆点。尚未命中的标签使用浅色背景。 |
 | 手动点选名称 | 立即点亮所选名称，并展示全键盘的组成音。 |
 
-例如在大三和弦页，C4–E4–G4 显示 C 原位，E4–G4–C5 显示 C 第一转位，C3–G3–E4 点亮 C。密集排列和单音标签使用题库指定的实际琴键。属九、小九、大九标签要求指定根音，其余四个组成音可跨八度。黄色圆点表示根音，绿色表示其他组成音。按键和踏板延音另有蓝色实时反馈。
+例如在大三和弦页，C4–E4–G4 显示 C 原位，E4–G4–C5 显示 C 第一转位，F♯2–B2–D♯3 和 F♯5–B5–D♯6 都显示 B 第二转位。开放排列 C3–G3–E4 只点亮 C 名称。密集排列和单音标签使用题库指定的实际琴键。属九、小九、大九标签要求最低可用根音八度内的指定根音，其余四个组成音可跨八度。黄色圆点表示根音，绿色表示其他组成音。按键和踏板延音另有蓝色实时反馈。
 
 新按键可逐音累计，无检测时限。候选独立记录实际 MIDI 音高，外音重置对应候选的累计。所有仍按住的键都须属于候选。松键时只检查剩余按键组成的完整组合。相近的离键事件合并判定，避免短暂的抬手状态覆盖当前结果。踏板不参与判定。
 
 同音异名联动。手动改选、离开学习、切后台及设备断开都会清理识别中的累计。学习页的识别不写入成绩。
+
+## 中英术语表
+
+### 界面与标签 / Interface and labels
+
+别名用于文档和需求讨论。R 代表区域（Region），L 代表界线（Line），关卡写作 Level-1、Level-2 等。<br>
+Aliases are for documentation and discussion. R stands for region and L for line. Write challenge levels as Level-1, Level-2 and so on.
+
+| 别名 / Alias | 中文名称与定义 | English term and definition |
+| --- | --- | --- |
+| R1 | **出题区**<br>L1 上方显示后续标签的区域。 | **Prompt area**<br>The region above L1 where upcoming labels appear. |
+| R2 | **演奏区**<br>L1 与 L2 之间的区域。点击 L1 归入 R2。 | **Performance area**<br>The region between L1 and L2. A tap on L1 counts as a tap in R2. |
+| L1 | **上界线**<br>R1 和 R2 的分界线。标签可在此等待、预备或开始下降。 | **Upper boundary**<br>The line separating R1 and R2. A label can wait here, stay for a count-in or begin its descent. |
+| L2 | **下界线**<br>R2 的底边。计分模式在标签首次到达此处时结算该题。 | **Lower boundary**<br>The bottom edge of R2. Scored modes grade a question when its label first reaches this edge. |
+| K | **参照键盘**<br>屏幕上的钢琴键盘。升起时覆盖 R2，演奏输入来自实体 MIDI 设备。 | **Reference keyboard**<br>The on-screen piano keyboard. It covers R2 when raised. A physical MIDI device supplies the notes. |
+| A | **当前标签**<br>本轮正在等待演奏、接受判定或等待纠正的标签。 | **Current label**<br>The label the player is about to play, is playing or is correcting. |
+| B | **下一标签**<br>紧随 A 的标签。换题后成为新的 A。 | **Next label**<br>The label immediately after A. It becomes A when the question changes. |
+| C | **后续标签**<br>紧随 B 的标签。换题后成为新的 B。 | **Following label**<br>The label immediately after B. It becomes B when the question changes. |
+
+“标签 A、B、C”表示相对次序。音高写作 B2、C4 等，中央 C 为 C4（MIDI 60）。<br>
+Labels A, B and C describe relative order. Pitches use octave numbers, such as B2 and C4. Middle C is C4 (MIDI 60).
+
+### 练习模式 / Practice modes
+
+| 中文名称与定义 | English term and definition |
+| --- | --- |
+| **单音与和弦识别**<br>自由弹奏或选择名称，查看音名、转位和键位。 | **Note and chord recognition**<br>Play freely or select a name to explore notes, inversions and keys. |
+| **手型学习**<br>不限时、不计分。弹对首题启动，之后可重复当前题或弹下一题。 | **Hand shape learning**<br>Untimed, unscored study. Play the first question correctly to start, then repeat it or play the next one. |
+| **专注训练**<br>30 分钟计分练习，未通过的题触底时冻结。 | **Focused practice**<br>A 30-minute scored session that freezes if the player has yet to play the correct notes when A reaches L2. |
+| **自由训练**<br>用自己选择的题项进行专注训练。 | **Free practice**<br>Focused practice using a selection of items you choose. |
+| **闯关**<br>按关卡规定的速度连续演奏 10 分钟，完整场次可以更新最佳星级。 | **Challenge mode**<br>Play continuously for 10 minutes at the level’s fixed tempo. A full run can update the best star rating. |
+| **重练**<br>从训练统计页用原题库或薄弱位置开始新一场训练。 | **Retry**<br>Start another session from the results, using the original pool or only weak positions. |
+
+### 状态与事件 / States and events
+
+| 中文名称与定义 | English term and definition |
+| --- | --- |
+| **首题等待**<br>手型学习的首题停在 L1，等待完整弹对。 | **Initial wait**<br>The first study label stays at L1 until all required notes are played correctly. |
+| **预备拍**<br>正式演奏前用于提示速度和起拍时刻的节拍。 | **Count-in**<br>Beats that establish the tempo and cue the start of playing. |
+| **触线**<br>标签下边缘到达 L1 或 L2。 | **Line contact**<br>The bottom edge of a label reaches L1 or L2. |
+| **交接时刻**<br>A 触及 L2，若有 B，B 同时触及 L1。是否立即换题取决于模式和判定结果。 | **Handoff point**<br>A reaches L2 as B, if present, reaches L1. The mode and result determine whether the question changes immediately. |
+| **冻结**<br>标签序列和节拍器停止，仍接受有效演奏输入。 | **Freeze**<br>Labels and the metronome stop while the app continues to accept valid playing input. |
+| **暂停**<br>进度停止，暂停期间的按键不计入答题。 | **Pause**<br>Progress stops. Notes played during the pause do not count toward an answer. |
+| **查看答案**<br>K 升起并标出目标琴键，允许试弹，试弹不换题、不计分。 | **Answer preview**<br>K rises to show the target keys. You can try notes without advancing or scoring. |
+| **换题**<br>判定对象从 A 切换到 B，后续标签依次前移。 | **Question change**<br>B becomes the current question and later labels move up in sequence. |
+| **补弹**<br>专注训练冻结后，在 L2 弹对 A。 | **Correction**<br>Play A correctly at L2 after focused practice freezes. |
+| **重演**<br>专注训练关闭答案后，从 L1 再弹一次已结算的 A，保留原分。 | **Replay**<br>After closing a practice preview, play A again from L1. Its original score stands. |
+
+### 音域与题库 / Pitch ranges and question bank
+
+| 中文名称与定义 | English term and definition |
+| --- | --- |
+| **键盘音域**<br>K 覆盖的实际琴键范围，F2–E6（MIDI 41–88）。 | **Keyboard range**<br>The pitches shown on K, F2–E6 (MIDI 41–88). |
+| **根音音域**<br>单音目标及和弦根音的允许范围，B2–B5（MIDI 47–83）。 | **Root range**<br>Allowed single-note targets and chord roots, B2–B5 (MIDI 47–83). |
+| **最低可用根音八度**<br>B2 至 A♯3 的 12 个连续琴键。属九、小九、大九的每个根音取此范围内唯一的对应琴键。 | **Lowest available root octave**<br>The 12 pitches from B2 through A♯3. Dominant, minor and major ninth chords use the one matching root key in this range. |
+| **根音**<br>决定和弦名称的基准音。转位时仍以根音定位标签。 | **Root**<br>The note that gives a chord its letter name. It anchors the label in every inversion. |
+| **低音**<br>实际演奏的和弦中音高最低的音。 | **Bass note**<br>The lowest sounding note in the voicing. |
+| **组成音**<br>构成目标和弦的各音，包括根音。 | **Chord tones**<br>The notes that make up the target chord, including its root. |
+| **转位**<br>用最低音在和弦中的身份区分排列位置。根音作最低音时为原位。 | **Inversion**<br>The chord tone in the bass determines the inversion. A chord with its root in the bass is in root position. |
+| **标签**<br>显示单音或和弦名称及适用转位提示的框体。 | **Label**<br>A visual prompt showing a note or chord name and an inversion cue where applicable. |
+| **标签序列**<br>按出题次序排列、一起移动或冻结的一组标签。 | **Label sequence**<br>Labels in question order that move or freeze together. |
+| **标签定位点**<br>单音目标或和弦根音的琴键中心。普通标签居中对齐，跨八度九和弦的左侧标线对齐此点。 | **Label anchor**<br>The center of the target note or root key. Standard labels center on it. Ninth chords with flexible octaves align their left marker to it. |
+| **手型**<br>按根音音级、和弦性质和转位区分。同音异名和不同八度可共用同一手型。 | **Hand shape**<br>A combination of root pitch class, chord quality and inversion. Enharmonic spellings and different octaves can share a shape. |
+| **题项**<br>区分音名拼写、和弦性质和适用转位，同一题项可有多个八度。 | **Question item**<br>A distinct spelling, chord quality and inversion where applicable. One item can occur in several octaves. |
+| **演奏位置**<br>题项及其指定的单音或根音八度。统计和薄弱项重练按位置区分。 | **Playing position**<br>An item with a specified note or root octave. Results and weak-position retries distinguish these positions. |
+| **题次**<br>一个演奏位置在一场练习中出现一次。补弹和重演仍属于原题次。 | **Question instance**<br>One occurrence of a playing position in a session. Corrections and replays belong to the same instance. |
+| **下界独立弹对率**<br>有效题次中，首次到达 L2 时已独立弹对的比例。补弹和重演不改变此比例。 | **Unassisted accuracy at L2**<br>The share of valid questions played correctly without help at the first L2 contact. Corrections and replays leave it unchanged. |
 
 ## 验证
 
@@ -189,6 +252,6 @@ npm run test:scoring
 npm run test:simulation
 ```
 
-常规测试覆盖三条路线与完成标记、10 个训练节点和 6 个 Level 的手型学习、相邻题键位冲突与换题、七和弦转位混练在 60 BPM 下的题库覆盖、共有音与外音判定、冻结和查看答案、预备拍与计分、归零收尾与末拍、统计吸附与限八度重练，以及 MIDI、自由选题、存储迁移和 PWA。评分模拟检查 63,024 个评分组合及 120,006 个交界输入。出题模拟用三种随机种子覆盖 37 个节点的专注训练及 6 个闯关题库，生成 258 万题，检查范围、均衡覆盖与强化冷却。
+常规测试检查各模式共用的 F2–E6 键盘、B2–B5 根音范围、九和弦根音、L1 点击归属、冻结与查看答案时的标签显隐。还覆盖三条路线与完成标记、10 个训练节点和 6 个 Level 的手型学习、相邻题键位冲突与换题、七和弦转位混练在 60 BPM 下的题库覆盖、共有音与外音判定、预备拍与计分、归零收尾与末拍、统计吸附与限八度重练，以及 MIDI、自由选题、存储迁移和 PWA。评分模拟检查 63,024 个评分组合及 120,006 个交界输入。出题模拟用三种随机种子覆盖 37 个节点的专注训练及 6 个闯关题库，生成 258 万题，检查范围、均衡覆盖与强化冷却。
 
 报告见 [评分模拟](reports/scoring-simulation.json) 和 [出题模拟](reports/scheduler-simulation.json)。浏览器流程使用模拟 MIDI，实体设备与移动端系统权限仍需实机验证。历史截图保留在 reports 目录。
